@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The station "Black Ball" (SPEC §3.2, §7.3, F-01..F-04): Tg and Tnwb on two DS18B20 buses, Ta and RH from the
+// SHT31, a mean per interval, one signed type-1 packet per interval, local status on 3 LEDs + buzzer (A-04 with
+// the NVS defaults wl/cl/ac) and an optional OLED. All I2C traffic (SHT31 and OLED) stays in sensor_task.
+#include <Adafruit_SHT31.h>
+#include <Adafruit_SSD1306.h>
+#include <DallasTemperature.h>
+#include <OneWire.h>
+#include <Wire.h>
+#include <esp_task_wdt.h>
+#include <esp_timer.h>
+#include <math.h>
+#include <sys/time.h>
+
+#include "app.h"
+#include "psp_wbgt.h"
+
+static OneWire s_ow_tg(PIN_OW_TG), s_ow_tnwb(PIN_OW_TNWB);  // separate buses: Tg and Tnwb cannot swap (§3.2)
+static DallasTemperature s_ds_tg(&s_ow_tg), s_ds_tnwb(&s_ow_tnwb);
+static Adafruit_SHT31 s_sht;
+static Adafruit_SSD1306 s_oled(128, 64, &Wire, -1);
+static bool s_has_sht = false, s_has_oled = false;
+
+// ---- the interval accumulator ----------------------------------------------------------------------------
+
+struct Acc {
+    bool open, partial;
+    uint32_t k, gen;
+    double sum[4];
+    uint16_t n[4];
+};
+static Acc s_acc = {}, s_closed = {};
+static bool s_closed_ready = false;
+static SemaphoreHandle_t s_lock;
+
+static void acc_open(uint32_t k, uint32_t gen, bool partial) {
+    memset(&s_acc, 0, sizeof s_acc);
+    s_acc.open = true;
+    s_acc.k = k;
+    s_acc.gen = gen;
+    s_acc.partial = partial;
+}
+
+// Moves the accumulator to interval k (under s_lock). A finished full interval goes to s_closed. After a sync or a
+// time jump measuring starts again and the incomplete interval is dropped (§7.5).
+static void acc_roll(uint32_t k, uint32_t gen) {
+    if (!s_acc.open || s_acc.gen != gen) {
+        acc_open(k, gen, true);
+        return;
+    }
+    if (k <= s_acc.k) return;
+    Acc old = s_acc;
+    acc_open(k, gen, k != old.k + 1);
+    if (!old.partial) {
+        s_closed = old;
+        s_closed_ready = true;
+    }
+}
+
+// ---- local status (A-04 with the NVS defaults, §3.8) -----------------------------------------------------
+
+static psp_w5 s_w5;
+static volatile psp_state s_status = PSP_ST_GREY;
+static volatile int s_work_min = 0;
+static double s_w5_value = NAN;
+static uint32_t s_last_valid = 0;
+static volatile bool s_sensor_err = false;
+static float s_now[4] = {NAN, NAN, NAN, NAN};  // the last 2-s readings, for the OLED
+static volatile uint32_t s_buzz_pattern = 0;  // bit pattern, 100 ms per bit, LSB first
+static volatile uint8_t s_buzz_bits = 0;
+static volatile uint32_t s_show_id_until = 0;
+
+static void buzz(uint32_t pattern, uint8_t bits) {
+    s_buzz_pattern = pattern;
+    s_buzz_bits = bits;
+}
+
+static void update_status(double wbgt, uint32_t now) {
+    psp_w5_add(&s_w5, wbgt);
+    if (!isnan(wbgt)) s_last_valid = now;
+    s_w5_value = psp_w5_value(&s_w5);
+    int wl = store_get_u8("wl", PSP_WL_MODERATE), cl = store_get_u8("cl", PSP_CL_WORK), ac = store_get_u8("ac", 0);
+    psp_status st = psp_status_eval(s_w5_value, (psp_workload)wl, (psp_clothing)cl, ac, 0.0,
+                                    psp_is_fresh(now, s_last_valid, g_id.cf.interval_s), s_status);
+    if (st.state == PSP_ST_RED && s_status != PSP_ST_RED) buzz(0b10101, 5);  // 3 short beeps into RED
+    if (st.state != s_status) LOGI("status", "%s -> %s (W5 %.1f)", psp_state_name(s_status), psp_state_name(st.state), s_w5_value);
+    s_status = st.state;
+    s_work_min = st.work_min;
+}
+
+// ---- tasks ----------------------------------------------------------------------------------------------
+
+static float read_ds(DallasTemperature &ds, int16_t offset_cdeg) {
+    float t = ds.getTempCByIndex(0);
+    // -127 = no answer; exactly 85.0 is the power-on value of a conversion that did not run (N-04: NaN, never 0)
+    if (t == DEVICE_DISCONNECTED_C || t == 85.0f || t < -55.0f || t > 125.0f) return NAN;
+    return t + offset_cdeg / 100.0f;
+}
+
+static void oled_draw() {
+    if (!s_has_oled) return;
+    char line[24];
+    s_oled.clearDisplay();
+    s_oled.setTextColor(SSD1306_WHITE);
+    s_oled.setCursor(0, 0);
+    if (millis() < s_show_id_until) {
+        s_oled.setTextSize(1);
+        s_oled.println("STATION");
+        s_oled.println(g_id.has_seed ? g_id.id_hex : "no key");
+        s_oled.println(server_url().substring(0, 21));
+        s_oled.display();
+        return;
+    }
+    s_oled.setTextSize(2);  // Latin only, no Cyrillic font (§7.7)
+    if (isnan(s_w5_value)) snprintf(line, sizeof line, "WBGT --");
+    else snprintf(line, sizeof line, "WBGT %.1fC", s_w5_value);
+    s_oled.println(line);
+    if (s_status == PSP_ST_RED) snprintf(line, sizeof line, "RED %d/%d", s_work_min, 60 - s_work_min);
+    else if (s_status == PSP_ST_BLACK) snprintf(line, sizeof line, "STOP");
+    else snprintf(line, sizeof line, "%s", psp_state_name(s_status));
+    s_oled.println(line);
+    s_oled.setTextSize(1);
+    snprintf(line, sizeof line, "Tg %.1f Tnwb %.1f", s_now[0], s_now[1]);
+    s_oled.println(line);
+    snprintf(line, sizeof line, "Ta %.1f RH %.0f%%", s_now[2], s_now[3]);
+    s_oled.println(line);
+    snprintf(line, sizeof line, "%s q%u%s", state_name(g_state), (unsigned)q_count(), net_link_up() ? " net" : "");
+    s_oled.println(line);
+    s_oled.display();
+}
+
+static void sensor_task(void *) {
+    esp_task_wdt_add(nullptr);
+    int16_t off_tg = store_get_i16("off_tg", 0), off_tnwb = store_get_i16("off_tnwb", 0);
+    for (;;) {
+        esp_task_wdt_reset();
+        // on the 2-s grid, so the 750 ms conversion never crosses an interval boundary (multiples of 10 s)
+        struct timeval tv;
+        gettimeofday(&tv, nullptr);
+        uint32_t wait_ms = (uint32_t)((2 - tv.tv_sec % 2) * 1000 - tv.tv_usec / 1000);
+        vTaskDelay(pdMS_TO_TICKS(wait_ms ? wait_ms : 1));
+        uint32_t t = now_unix();
+        s_ds_tg.requestTemperatures();  // non-blocking (setWaitForConversion(false))
+        s_ds_tnwb.requestTemperatures();
+        vTaskDelay(pdMS_TO_TICKS(750));
+        float v[4] = {read_ds(s_ds_tg, off_tg), read_ds(s_ds_tnwb, off_tnwb), NAN, NAN};
+        if (!s_has_sht) s_has_sht = s_sht.begin(SHT31_ADDR);
+        if (s_has_sht) {
+            float ta, rh;
+            if (s_sht.readBoth(&ta, &rh) && !isnan(ta) && !isnan(rh)) {
+                v[2] = ta;
+                v[3] = rh;
+            }
+        }
+        memcpy(s_now, v, sizeof v);
+        if (time_valid() && g_id.has_cert && g_state == ST_RUN) {
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            acc_roll(t / g_id.cf.interval_s, time_generation());
+            for (int i = 0; i < 4; i++) {
+                if (isnan(v[i])) continue;  // an error is not counted (§7.3)
+                s_acc.sum[i] += v[i];
+                s_acc.n[i]++;
+            }
+            xSemaphoreGive(s_lock);
+        }
+        oled_draw();
+    }
+}
+
+static void packet_task(void *) {
+    esp_task_wdt_add(nullptr);
+    static const char *const names[4] = {"Tg", "Tnwb", "Ta", "RH"};
+    for (;;) {
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(100));
+        if (!time_valid() || !g_id.has_cert || g_state != ST_RUN) continue;
+        uint32_t now = now_unix(), interval = g_id.cf.interval_s;
+        Acc c;
+        bool ready = false;
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        acc_roll(now / interval, time_generation());
+        if (s_closed_ready) {
+            c = s_closed;
+            s_closed_ready = false;
+            ready = true;
+        }
+        xSemaphoreGive(s_lock);
+        if (!ready) continue;
+
+        psp_packet_fields f = {};
+        f.time = c.k * interval;
+        bool err = false;
+        for (int i = 0; i < 4; i++) {
+            f.values[i] = c.n[i] ? (float)(c.sum[i] / c.n[i]) : NAN;  // NaN with 0 samples
+            if (c.n[i] == 0) {
+                err = true;
+                LOGW("sensor", "%s: no valid reading in the interval", names[i]);
+            }
+        }
+        s_sensor_err = err;
+        uint8_t p[PSP_PACKET_LEN];
+        if (!sign_packet(f, p)) continue;
+        q_push(p);
+        double w = psp_wbgt(f.values[0], f.values[1], f.values[2], (g_id.cf.flags & PSP_FLAG_OUTDOOR) != 0);
+        update_status(w, now);
+        LOGI("packet", "t=%lu Tg %.2f Tnwb %.2f Ta %.2f RH %.1f WBGT %.2f (%u queued)", (unsigned long)f.time,
+             f.values[0], f.values[1], f.values[2], f.values[3], w, (unsigned)q_count());
+    }
+}
+
+// ---- hooks ----------------------------------------------------------------------------------------------
+
+const char *device_topic_branch() { return "site/stations"; }
+const char *device_http_path() { return "/v1/site/packets"; }
+bool device_sensor_error() { return s_sensor_err; }
+
+bool device_command(const String &cmd, const String &args) {
+    if (cmd == "SETWL") {
+        char wl[16] = "", cl[16] = "";
+        int ac = -1;
+        if (sscanf(args.c_str(), "%15s %15s %d", wl, cl, &ac) != 3 || (ac != 0 && ac != 1)) {
+            serial_reply("ERR usage: SETWL <workload> <clothing> <0|1>");
+            return true;
+        }
+        int w = psp_workload_parse(wl), c = psp_clothing_parse(cl);
+        if (w < 0 || c < 0) {
+            serial_reply("ERR unknown workload or clothing");
+            return true;
+        }
+        store_set_u8("wl", (uint8_t)w);
+        store_set_u8("cl", (uint8_t)c);
+        store_set_u8("ac", (uint8_t)ac);
+        serial_reply("OK wl=%s cl=%s ac=%d", wl, cl, ac);
+        return true;
+    }
+    if (cmd == "SETCAL" || cmd == "RAWDB" || cmd == "STOP") {
+        serial_reply("ERR badge only");
+        return true;
+    }
+    return false;
+}
+
+static void leds(bool g, bool y, bool r) {
+    digitalWrite(PIN_LED_GREEN, g);
+    digitalWrite(PIN_LED_YELLOW, y);
+    digitalWrite(PIN_LED_RED, r);
+}
+
+void device_indicate(uint32_t ms) {
+    // buzzer: 100 ms per pattern bit; STOP adds 1 s every minute
+    static uint32_t buzz_step = 0, last_minute = 0;
+    if (s_status == PSP_ST_BLACK && g_state == ST_RUN && time_valid()) {
+        uint32_t minute = now_unix() / 60;
+        if (minute != last_minute) {
+            last_minute = minute;
+            buzz(0x3FF, 10);
+        }
+    }
+    if (s_buzz_bits) {
+        digitalWrite(PIN_BUZZER, (s_buzz_pattern >> (buzz_step / 2)) & 1);
+        if (++buzz_step >= (uint32_t)s_buzz_bits * 2) {
+            buzz_step = 0;
+            s_buzz_bits = 0;
+            digitalWrite(PIN_BUZZER, LOW);
+        }
+    }
+    // BOOT held for 3 s shows device_id and url (§3.2)
+    static uint32_t pressed_ms = 0;
+    if (digitalRead(PIN_BUTTON) == LOW) {
+        pressed_ms += 50;
+        if (pressed_ms == 3000) {
+            s_show_id_until = millis() + 5000;
+            LOGI("button", "id %s url %s", g_id.has_seed ? g_id.id_hex : "-", server_url().c_str());
+        }
+    } else {
+        pressed_ms = 0;
+    }
+
+    bool on1 = (ms / 500) % 2 == 0, on4 = (ms / 125) % 2 == 0, on2 = (ms / 250) % 2 == 0;
+    if (g_state == ST_PROVISION) return leds(on1, on1, on1);
+    if (!net_wifi_up()) return leds(false, on1, false);
+    if (!time_valid()) return leds(false, on4, false);
+    if (s_sensor_err) return leds(false, true, true);
+    switch (s_status) {
+        case PSP_ST_GREEN: return leds(true, false, false);
+        case PSP_ST_YELLOW: return leds(false, true, false);
+        case PSP_ST_RED: return leds(false, false, true);
+        case PSP_ST_BLACK: return leds(false, false, on2);
+        default: return leds(false, false, false);  // GREY: no data yet
+    }
+}
+
+void device_setup() {
+    s_lock = xSemaphoreCreateMutex();
+    psp_w5_reset(&s_w5);
+    pinMode(PIN_LED_GREEN, OUTPUT);
+    pinMode(PIN_LED_YELLOW, OUTPUT);
+    pinMode(PIN_LED_RED, OUTPUT);
+    pinMode(PIN_BUZZER, OUTPUT);
+    digitalWrite(PIN_BUZZER, LOW);
+    pinMode(PIN_BUTTON, INPUT_PULLUP);
+    Wire.begin(PIN_SDA, PIN_SCL);
+    for (DallasTemperature *ds : {&s_ds_tg, &s_ds_tnwb}) {
+        ds->begin();
+        ds->setResolution(12);
+        ds->setWaitForConversion(false);
+    }
+    s_has_sht = s_sht.begin(SHT31_ADDR);
+    s_has_oled = s_oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);  // SHOULD (F-04): runs without it
+    LOGI("sensor", "DS18B20 Tg %d, Tnwb %d, SHT31 %s, OLED %s", s_ds_tg.getDeviceCount(), s_ds_tnwb.getDeviceCount(),
+         s_has_sht ? "ok" : "missing", s_has_oled ? "ok" : "missing");
+    xTaskCreatePinnedToCore(sensor_task, "sensor", 4096, nullptr, 3, nullptr, 1);
+    xTaskCreatePinnedToCore(packet_task, "packet", 6144, nullptr, 3, nullptr, 1);
+}

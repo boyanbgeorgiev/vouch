@@ -250,9 +250,7 @@ static void test_t19_counter(void) {
     TEST_ASSERT_EQUAL_UINT32(1, v);
 }
 
-int main(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+static int run_all(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a01_p1);
     RUN_TEST(test_a02_limits);
@@ -270,3 +268,14 @@ int main(int argc, char **argv) {
     RUN_TEST(test_t19_counter);
     return UNITY_END();
 }
+
+#ifdef ARDUINO
+#include <Arduino.h>
+void setup() {
+    delay(2000);  // let the serial monitor attach
+    run_all();
+}
+void loop() {}
+#else
+int main(void) { return run_all(); }
+#endif
