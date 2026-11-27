@@ -45,6 +45,16 @@ export default function Verify() {
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(true);
 
+  // A second link opened in the same tab only changes the fragment, so nothing would load it and the page
+  // would keep showing the first worker's days. Reloading reads the new link like a fresh visit.
+  useEffect(() => {
+    const onHash = () => {
+      if (parseShareFragment(window.location.hash)) window.location.reload();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   useEffect(() => {
     let alive = true;
     (async () => {
