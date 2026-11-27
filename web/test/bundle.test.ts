@@ -32,8 +32,9 @@ function packet(seed: Uint8Array, type: number, counter: number, time: number, v
   return signPacket(body, seed);
 }
 
-/** A day of `n` intervals from tStart: station and badge packets, badge linked to the station packet. */
-function dayPackets(tStart: number, n: number, firstCounter = 1): Uint8Array[] {
+/** A day of `n` intervals from tStart: station and badge packets, badge linked to the station packet.
+ * Counters start at 101: counter 1 is a fresh start and would rightly add W-09 (globe stabilising, A-05). */
+function dayPackets(tStart: number, n: number, firstCounter = 101): Uint8Array[] {
   const out: Uint8Array[] = [];
   for (let k = 0; k < n; k++) {
     const st = packet(ST, 1, firstCounter + k, tStart + 10 * k, [40 + k, 27, 33, 60]);
@@ -73,7 +74,7 @@ describe("K-06 bundle verification (T-16)", () => {
 
   it("one changed byte gives E-05 and E-06 only for that day", async () => {
     const d1 = day("d1", T0, dayPackets(T0, 6));
-    const d2 = day("d2", T0 + 86400, dayPackets(T0 + 86400, 6, 7));
+    const d2 = day("d2", T0 + 86400, dayPackets(T0 + 86400, 6, 107));
     const p = h(d2.packets[3]!);
     p[18] = p[18]! ^ 0x01; // LAeq or Tg, the demo panel's change
     d2.packets[3] = bytesToHex(p);
@@ -93,7 +94,7 @@ describe("K-06 bundle verification (T-16)", () => {
 
   it("two different packets with one counter give E-09", async () => {
     const ps = dayPackets(T0, 3);
-    ps.push(packet(ST, 1, 2, T0 + 20, [99, 27, 33, 60])); // counter 2 again, other values, validly signed
+    ps.push(packet(ST, 1, 102, T0 + 10, [39, 27, 33, 60])); // counter 102 again, other values, validly signed
     const r = await verifyBundle(bundle([day("d1", T0, ps)]), opts);
     expect(r.days[0]!.codes.filter((c) => c.startsWith("E"))).toEqual(["E-09"]);
   });
@@ -137,15 +138,16 @@ describe("K-06 other branches", () => {
 
   it("a packet outside [t_start, t_end) gives E-13", async () => {
     const ps = dayPackets(T0, 6);
-    ps.push(packet(ST, 1, 50, T0 + 60, [40, 27, 33, 60]));
+    ps.push(packet(ST, 1, 107, T0 + 60, [40, 27, 33, 60]));
     const r = await verifyBundle(bundle([day("d1", T0, ps)]), opts);
     expect(r.days[0]!.codes.filter((c) => c.startsWith("E"))).toEqual(["E-13"]);
   });
 
-  it("part of a day with inclusion proofs is green; a wrong proof gives E-06 (F-22)", async () => {
+  it("only the heat part of a day, with inclusion proofs, is green; a wrong proof gives E-06 (F-22)", async () => {
     const full = day("d1", T0, dayPackets(T0, 6));
     const ordered = full.packets.map(h);
-    const part = { ...full, packets: [full.packets[1]!, full.packets[4]!], proofs: [1, 4].map((i) => ({ i, path: path(i, ordered).map(bytesToHex) })) };
+    const stationIdx = ordered.map((p, i) => (p[1] === 1 ? i : -1)).filter((i) => i >= 0); // the day order puts type 1 first
+    const part = { ...full, packets: stationIdx.map((i) => full.packets[i]!), proofs: stationIdx.map((i) => ({ i, path: path(i, ordered).map(bytesToHex) })) };
     const ok = await verifyBundle(bundle([part]), opts);
     expect(ok.days[0]!.status).toBe("green");
     expect(ok.days[0]!.partial).toBe(true);

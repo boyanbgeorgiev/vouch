@@ -6,6 +6,7 @@ import { parseCert } from "./cert";
 import { ERROR_CODES, INFO_CODES, type ErrorCode, type ReasonCode, WARNING_CODES, type WarningCode } from "./codes";
 import { dayOrder, mth, verifyInclusion } from "./merkle";
 import { PACKET_LEN } from "./packet";
+import { dayQuality } from "./quality";
 import { OID_SHA256, parseTimeStampResp, type TimestampInfo } from "./tsa";
 import { verifyPacket } from "./verify";
 
@@ -67,7 +68,7 @@ export interface VerifyBundleOptions {
   rootPub: Uint8Array;
   /** signature and chain of one token whose imprint already matched the day root */
   checkTsaSignature: (token: { tsa: string; der: Uint8Array }, root: Uint8Array) => Promise<TsaSignatureCheck>;
-  /** A-05 quality warnings of one day (W-02, W-04..W-09, W-11, W-13). TODO(SPEC): quality.ts. */
+  /** A-05 quality warnings of one day (W-02, W-04..W-09, W-11, W-13); default dayQuality, tests replace it */
   quality?: (facts: DayFacts) => WarningCode[];
   /** token reader; tests replace it */
   parseToken?: (der: Uint8Array) => TimestampInfo;
@@ -285,7 +286,7 @@ async function verifyDay(day: BundleDay, certs: ReadonlyMap<string, Uint8Array>,
   }
 
   // g. quality (A-05)
-  if (opts.quality) codes.push(...opts.quality({ day, validPackets: valid, certs }));
+  codes.push(...(opts.quality ?? dayQuality)({ day, validPackets: valid, certs }));
 
   // i. status
   const sorted = sortCodes(codes);
