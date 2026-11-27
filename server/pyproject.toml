@@ -1,0 +1,37 @@
+[project]
+name = "pasport-server"
+version = "0.1.0"
+description = "Pasport backend: registry, site and relay (SPEC §8)"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.11"
+# SPEC §10.2 ranges; exact versions are locked in requirements.lock
+dependencies = [
+    "fastapi>=0.110,<0.111",
+    "uvicorn[standard]>=0.29,<0.30",
+    "pydantic>=2.6,<3",
+    "cryptography>=42",
+    "asn1crypto>=1.5,<2",
+    "httpx>=0.27,<0.28",
+]
+
+[project.optional-dependencies]
+tools = [
+    "pyserial>=3.5,<4",
+    "qrcode[pil]>=7.4,<8",
+    "scipy>=1.11,<2",
+    "numpy>=1.26,<2",
+]
+test = ["pytest>=8,<9"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["pasport_server*"]
+
+[tool.setuptools.package-data]
+pasport_server = ["root_pub.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

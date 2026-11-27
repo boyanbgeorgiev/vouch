@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "E-05",
+    "message": "packet signature is not valid"
+  }
+}

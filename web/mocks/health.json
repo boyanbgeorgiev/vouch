@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "version": "0.1.0",
+  "dbs": {
+    "registry": true,
+    "site": true,
+    "relay": true
+  }
+}

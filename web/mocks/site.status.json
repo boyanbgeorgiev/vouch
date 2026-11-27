@@ -1,0 +1,29 @@
+{
+  "updated_at": 1795860050,
+  "station": {
+    "id": "862c8b12ca89eda3",
+    "label": "Бургас-1",
+    "last_time": 1795860040,
+    "fresh": true
+  },
+  "wbgt5": 30.9,
+  "demo_offset_c": 0,
+  "time_scale": 60,
+  "demo": true,
+  "teams": [
+    {
+      "team_id": "b",
+      "name": "Екип Б",
+      "workload": "heavy",
+      "clothing": "work",
+      "acclimatized": true,
+      "w_eff": 30.9,
+      "state": "RED",
+      "work_min": 10,
+      "rest_min": 50,
+      "phase": "REST",
+      "phase_left_min": 38,
+      "message_key": "status.red"
+    }
+  ]
+}

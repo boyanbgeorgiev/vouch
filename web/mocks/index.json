@@ -1,0 +1,216 @@
+{
+  "_about": "Mock responses for every endpoint of SPEC §8.3, built from spec/vectors.json (S0.4). Hex is lower case; base64 is base64url without '='. Tokens and ids here are fake.",
+  "_share_link": "/v#s=_-XA-pf2ZFrgkABPyDMbXA&k=t45jWtYze17gBDMuExV_n55acJctucYAQSXYJahKocQ",
+  "_notes": [
+    "relay.share.bin is D-05 (PSH1, no gzip) of bundle.json with the KAT share key; the link above opens it.",
+    "bundle.json uses the KAT day P1, P2, B1 with no TSA token, so K-06 shows it yellow (W-01 demo, W-03 no stamp).",
+    "relay.tsa.json holds a real FreeTSA token for the KAT day root; its genTime is before the KAT packet times.",
+    "TODO(SPEC): fingerprint format, dbs as booleans, sealed as boolean, the GREY status shape and the bodies of admin/stations, admin/claims, admin/reset-demo and PUT teams are not fixed by §8.3; these are the skeleton's choice."
+  ],
+  "GET /v1/health": {
+    "status": 200,
+    "type": "application/json",
+    "file": "health.json"
+  },
+  "GET /v1/time": {
+    "status": 200,
+    "type": "application/json",
+    "file": "time.json"
+  },
+  "GET /v1/registry/root": {
+    "status": 200,
+    "type": "application/json",
+    "file": "registry.root.json"
+  },
+  "GET /v1/registry/certs/{device_id}": {
+    "status": 200,
+    "type": "application/json",
+    "file": "registry.cert.json"
+  },
+  "GET /v1/registry/certs?type=1": {
+    "status": 200,
+    "type": "application/json",
+    "file": "registry.certs.json"
+  },
+  "POST /v1/registry/certs": {
+    "status": 201,
+    "type": "application/json",
+    "file": "registry.certs.post.json",
+    "auth": "admin",
+    "request": {
+      "cert": "01010100862c8b12ca89eda3377fb135de03e874d905458ed8e5cd5dac8d553563fa2462425552474153303110980a6b0a003c000000e3eb7549fffe5b6d00000000cde190bb2026073a9f16295680c9ec3c9ea17eb129f54a672d8fcb12f053f209c7ebbe3d34386bb81b0a8d218a8c2149e4a9394785a2497c1e1660830baf6708",
+      "label": "Бургас-1"
+    }
+  },
+  "POST /v1/site/packets": {
+    "status": 200,
+    "type": "application/json",
+    "file": "site.packets.post.json",
+    "auth": "station",
+    "request": "application/octet-stream, N x 130 bytes, N <= 32"
+  },
+  "GET /v1/site/info": {
+    "status": 200,
+    "type": "application/json",
+    "file": "site.info.json"
+  },
+  "GET /v1/site/stations/{id}/latest": {
+    "status": 200,
+    "type": "application/json",
+    "file": "site.station.latest.json"
+  },
+  "GET /v1/site/stations/{id}/latest.bin": {
+    "status": 200,
+    "type": "application/octet-stream",
+    "file": "site.station.latest.bin"
+  },
+  "GET /v1/site/stations/{id}/packets?after=0&limit=500": {
+    "status": 200,
+    "type": "application/json",
+    "file": "site.station.packets.json"
+  },
+  "GET /v1/site/status": {
+    "status": 200,
+    "type": "application/json",
+    "file": "site.status.json",
+    "variants": {
+      "no fresh data": "site.status.grey.json"
+    }
+  },
+  "PUT /v1/site/teams/{team_id}": {
+    "status": 200,
+    "type": "application/json",
+    "file": "site.team.put.json",
+    "auth": "brigadier or admin",
+    "request": {
+      "name": "Екип Б",
+      "workload": "heavy",
+      "clothing": "work",
+      "acclimatized": true
+    }
+  },
+  "POST /v1/site/admin/stations": {
+    "status": 201,
+    "type": "application/json",
+    "file": "site.admin.stations.post.json",
+    "auth": "admin",
+    "request": {
+      "station_id": "862c8b12ca89eda3",
+      "label": "Бургас-1"
+    }
+  },
+  "POST /v1/site/admin/bankrupt": {
+    "status": 200,
+    "type": "application/json",
+    "file": "site.admin.bankrupt.json",
+    "auth": "admin",
+    "request": {
+      "confirm": "FALIT"
+    }
+  },
+  "POST /v1/site/admin/reset-demo": {
+    "status": 200,
+    "type": "application/json",
+    "file": "site.admin.reset-demo.json",
+    "auth": "admin"
+  },
+  "POST /v1/relay/admin/claims": {
+    "status": 201,
+    "type": "application/json",
+    "file": "relay.admin.claims.post.json",
+    "auth": "admin",
+    "request": {
+      "device_id": "ab7576fc3cbd3688",
+      "claim_hash": "<64 hex>"
+    }
+  },
+  "POST /v1/relay/pair": {
+    "status": 201,
+    "type": "application/json",
+    "file": "relay.pair.json",
+    "request": {
+      "device_id": "ab7576fc3cbd3688",
+      "claim_code": "ABCD-EFGH-JKMN",
+      "recipient_pub": "3071a95b1e53c8a12ca1061e77d0ac76e635c135b2b35bd271225f3eec0aab63"
+    },
+    "errors": {
+      "403": "wrong claim code",
+      "429": "6th try within a minute"
+    }
+  },
+  "GET /v1/relay/badges/{device_id}/recipient": {
+    "status": 200,
+    "type": "application/json",
+    "file": "relay.recipient.json"
+  },
+  "POST /v1/relay/badges/{device_id}/packets": {
+    "status": 200,
+    "type": "application/json",
+    "file": "relay.badge.packets.post.json",
+    "auth": "badge",
+    "request": "application/octet-stream, N x 130 or N x 214 bytes",
+    "errors": {
+      "409": "not paired"
+    }
+  },
+  "GET /v1/relay/inbox/{inbox_id}?after=0&limit=500": {
+    "status": 200,
+    "type": "application/json",
+    "file": "relay.inbox.json",
+    "auth": "Bearer inbox_token"
+  },
+  "POST /v1/relay/inbox/{inbox_id}/ack": {
+    "status": 200,
+    "type": "application/json",
+    "file": "relay.inbox.ack.json",
+    "auth": "Bearer inbox_token",
+    "request": {
+      "up_to_seq": 1
+    }
+  },
+  "DELETE /v1/relay/inbox/{inbox_id}": {
+    "status": 204,
+    "file": null,
+    "auth": "Bearer inbox_token"
+  },
+  "POST /v1/relay/tsa": {
+    "status": 200,
+    "type": "application/json",
+    "file": "relay.tsa.json",
+    "request": {
+      "digest": "812627b18e3ea5f2465a073eacb1156690c8b4b7513626f36b1851e431a7c928"
+    },
+    "errors": {
+      "502": "no TSA answered"
+    }
+  },
+  "POST /v1/relay/tsa/verify": {
+    "status": 200,
+    "type": "application/json",
+    "file": "relay.tsa.verify.json",
+    "request": {
+      "digest": "812627b18e3ea5f2465a073eacb1156690c8b4b7513626f36b1851e431a7c928",
+      "tsr": "MIISIDADAgEAMIISFwYJKoZIhvcNAQcCoIISCDCCEgQCAQMxDzANBglghkgBZQMEAgMFADCCAZEGCyqGSIb3DQEJEAEEoIIBgASCAXwwggF4AgEBBgQqAwQBMDEwDQYJYIZIAWUDBAIBBQAEIIEmJ7GOPqXyRloHPqyxFWaQyLS3UTYm82sYUeQxp8koAgQKtk4-GA8yMDI2MTEyNzE3NDcwMVoBAf8CCQDLdi_wN-S-m6CCAROkggEPMIIBCzERMA8GA1UECgwIRnJlZSBUU0ExDDAKBgNVBAsMA1RTQTF2MHQGA1UEDQxtVGhpcyBjZXJ0aWZpY2F0ZSBkaWdpdGFsbHkgc2lnbnMgZG9jdW1lbnRzIGFuZCB0aW1lIHN0YW1wIHJlcXVlc3RzIG1hZGUgdXNpbmcgdGhlIGZyZWV0c2Eub3JnIG9ubGluZSBzZXJ2aWNlczEYMBYGA1UEAwwPd3d3LmZyZWV0c2Eub3JnMSQwIgYJKoZIhvcNAQkBFhVidXNpbGV6YXNAbWFpbGJveC5vcmcxEjAQBgNVBAcMCVd1ZXJ6YnVyZzELMAkGA1UEBhMCREUxDzANBgNVBAgMBkJheWVybqCCDmcwggZgMIIESKADAgECAgkAwumGFg2o6c0wDQYJKoZIhvcNAQENBQAwgZUxETAPBgNVBAoTCEZyZWUgVFNBMRAwDgYDVQQLEwdSb290IENBMRgwFgYDVQQDEw93d3cuZnJlZXRzYS5vcmcxIjAgBgkqhkiG9w0BCQEWE2J1c2lsZXphc0BnbWFpbC5jb20xEjAQBgNVBAcTCVd1ZXJ6YnVyZzEPMA0GA1UECBMGQmF5ZXJuMQswCQYDVQQGEwJERTAeFw0yNjAyMTUxOTQ0MjJaFw00MDAyMDIxOTQ0MjJaMIIBCzERMA8GA1UECgwIRnJlZSBUU0ExDDAKBgNVBAsMA1RTQTF2MHQGA1UEDQxtVGhpcyBjZXJ0aWZpY2F0ZSBkaWdpdGFsbHkgc2lnbnMgZG9jdW1lbnRzIGFuZCB0aW1lIHN0YW1wIHJlcXVlc3RzIG1hZGUgdXNpbmcgdGhlIGZyZWV0c2Eub3JnIG9ubGluZSBzZXJ2aWNlczEYMBYGA1UEAwwPd3d3LmZyZWV0c2Eub3JnMSQwIgYJKoZIhvcNAQkBFhVidXNpbGV6YXNAbWFpbGJveC5vcmcxEjAQBgNVBAcMCVd1ZXJ6YnVyZzELMAkGA1UEBhMCREUxDzANBgNVBAgMBkJheWVybjB2MBAGByqGSM49AgEGBSuBBAAiA2IABKIV4aGy1suHGLHSjhQC6Y1LAdRSU57cMG-zx9iznzTAANbn2ioZILHXlunrVNKZeTAubUlbjxedssuLM_pm2Ny-yFXcf27PZtLneyANeGDXAtsiEC2toL58cLK0d65Vq6OCAeYwggHiMAkGA1UdEwQCMAAwHQYDVR0OBBYEFBXAvSbr1F2C0V2TJjEv73Cyi0ZeMB8GA1UdIwQYMBaAFPpVDYw0ZlFDTPfns6dsla965qSXMAsGA1UdDwQEAwIGwDAWBgNVHSUBAf8EDDAKBggrBgEFBQcDCDBsBggrBgEFBQcBAQRgMF4wMwYIKwYBBQUHMAKGJ2h0dHA6Ly93d3cuZnJlZXRzYS5vcmcvZmlsZXMvY2FjZXJ0LnBlbTAnBggrBgEFBQcwAYYbaHR0cDovL3d3dy5mcmVldHNhLm9yZzoyNTYwMDcGA1UdHwQwMC4wLKAqoCiGJmh0dHA6Ly93d3cuZnJlZXRzYS5vcmcvY3JsL3Jvb3RfY2EuY3JsMIHIBgNVHSAEgcAwgb0wgboGAysFCDCBsjAzBggrBgEFBQcCARYnaHR0cDovL3d3dy5mcmVldHNhLm9yZy9mcmVldHNhX2Nwcy5odG1sMDIGCCsGAQUFBwIBFiZodHRwOi8vd3d3LmZyZWV0c2Eub3JnL2ZyZWV0c2FfY3BzLnBkZjBHBggrBgEFBQcCAjA7GjlGcmVlVFNBIHRydXN0ZWQgdGltZXN0YW1waW5nIFNvZnR3YXJlIGFzIGEgU2VydmljZSAoU2FhUykwDQYJKoZIhvcNAQENBQADggIBAGsxVL9h-d8yvTOJmd6wFQ6sM1Gs02C3ciAw0PA2HCXqgpYdUiGVicz_luiWN9ullMBuq_EcjfO1PT-zDFA6pNq3moElEBj9UfWf9Pgz24ONK67ep-HRkfk8v0Q2qhVbjiLk1P_OdB6_YwZc4AfDP2RnDDPP0wVfqFsaEGpZr6eUCpvtjvYoXOPfebU5UfFXZaXhgP1_3VtlMWlQQZbgq1uSbGl_-IYg9p_hYemgFb87oTOh8wpiXPjJfIQGHTBFFXJeW0uuP4wUeqF74-wwGWWr90Jo7hb8X4C4cSW7tpRhYwBJ6WmFYAmJSw0yvkcCh4JJKCKWp_UJKhYL6Tp7jffgXKb4jLhywx7H48bitJ2pclVD4BYR1FqNI8qHvIN-k2R2c7rKpAn-1J3XVdDlwvQz2Na4IPXMeWAD675HZyvLfKjbeMPupMYuFmpS9cLJaKAffT9D9FeOMPCtzgMmJD6BFjQWF1NiqW-AwE-vgtwkqc2SyK92P6RvPttVJusEDNGJrMr2XzjX_lcy0_0G8PSEoKlAW8_09KAILwRCcqqBJ7boVIkFoBBwDlOcrw0XiORsSUHF__PKHs_ciMeyjfmO2BRYPX-K2D0ElZthTAni18gukHYXTBuTUZxkMINmjJbdd_e2sCnP9l33eAXeOhz0eH1EW94pHNZDt11S3d6BMIIH_zCCBeegAwIBAgIJAMHphhYNqOmAMA0GCSqGSIb3DQEBDQUAMIGVMREwDwYDVQQKEwhGcmVlIFRTQTEQMA4GA1UECxMHUm9vdCBDQTEYMBYGA1UEAxMPd3d3LmZyZWV0c2Eub3JnMSIwIAYJKoZIhvcNAQkBFhNidXNpbGV6YXNAZ21haWwuY29tMRIwEAYDVQQHEwlXdWVyemJ1cmcxDzANBgNVBAgTBkJheWVybjELMAkGA1UEBhMCREUwHhcNMTYwMzEzMDE1MjEzWhcNNDEwMzA3MDE1MjEzWjCBlTERMA8GA1UEChMIRnJlZSBUU0ExEDAOBgNVBAsTB1Jvb3QgQ0ExGDAWBgNVBAMTD3d3dy5mcmVldHNhLm9yZzEiMCAGCSqGSIb3DQEJARYTYnVzaWxlemFzQGdtYWlsLmNvbTESMBAGA1UEBxMJV3VlcnpidXJnMQ8wDQYDVQQIEwZCYXllcm4xCzAJBgNVBAYTAkRFMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtgKODjAy8REQ2WTNqUudAnjhlCrpE6qlmQfNppeTmVvZrH4zutn-NwTaHAGpjSGv4_WRpZ1wZ3BRZ5mPUBZyLgq0YrIfQ5Fx0s_MRZPzc1r3lKWrMR9sAQx4mN4z11xFEO529L0dFJjPF9MD8Gpd2feWzGyptlelb-PqT---fOa2oY0-NaMM7l_xcNHPOaMz0_2olk0i22hbKeVhvokPCqhFhzsuhKsmq4Of_o-t6dI7sx5h0nPMm4gGSRhfq-z6BTRgCrqQG2FOLoVFgt6iIm_BnNffUr7VDYd3zZmIwFOj_H3DKHoGik_xK3E82YA2ZulVOFRW_zj4ApjPa5OFbpIkd0pmzxzdEcL479hSA9dFiyVmSxPtY5ze1P-BE9bMU1PScpRzw8MHFXxyKqW13Qv7LWw4sbk3SciB7GACbQiVGzgkvXG6y85HOuvWNvC5GLSiyP9GlPB0V68tbxz4JVTRdw_Xn_XTFNzRBM3cq8lBOAVt_PAX5-uFcv1S9wFE8YjaBfWCP1jdBil-c4e-0tdywT2oJmYBBF_kEt1wmGwMmHunNEuQNzh1FtJY54hbUfiWi38mASE7xMtMhfj_C4SvapiDN837gYaPfs8x3KZxbX7C3YAsFnJinlwAUss1fdKar8Q_YVs7H_nU4c4Ixxxz4f67fcVqM2ITKentbCMCAwEAAaOCAk4wggJKMAwGA1UdEwQFMAMBAf8wDgYDVR0PAQH_BAQDAgHGMB0GA1UdDgQWBBT6VQ2MNGZRQ0z357OnbJWveuaklzCBygYDVR0jBIHCMIG_gBT6VQ2MNGZRQ0z357OnbJWveuakl6GBm6SBmDCBlTERMA8GA1UEChMIRnJlZSBUU0ExEDAOBgNVBAsTB1Jvb3QgQ0ExGDAWBgNVBAMTD3d3dy5mcmVldHNhLm9yZzEiMCAGCSqGSIb3DQEJARYTYnVzaWxlemFzQGdtYWlsLmNvbTESMBAGA1UEBxMJV3VlcnpidXJnMQ8wDQYDVQQIEwZCYXllcm4xCzAJBgNVBAYTAkRFggkAwemGFg2o6YAwMwYDVR0fBCwwKjAooCagJIYiaHR0cDovL3d3dy5mcmVldHNhLm9yZy9yb290X2NhLmNybDCBzwYDVR0gBIHHMIHEMIHBBgorBgEEAYHyJAEBMIGyMDMGCCsGAQUFBwIBFidodHRwOi8vd3d3LmZyZWV0c2Eub3JnL2ZyZWV0c2FfY3BzLmh0bWwwMgYIKwYBBQUHAgEWJmh0dHA6Ly93d3cuZnJlZXRzYS5vcmcvZnJlZXRzYV9jcHMucGRmMEcGCCsGAQUFBwICMDsaOUZyZWVUU0EgdHJ1c3RlZCB0aW1lc3RhbXBpbmcgU29mdHdhcmUgYXMgYSBTZXJ2aWNlIChTYWFTKTA3BggrBgEFBQcBAQQrMCkwJwYIKwYBBQUHMAGGG2h0dHA6Ly93d3cuZnJlZXRzYS5vcmc6MjU2MDANBgkqhkiG9w0BAQ0FAAOCAgEAaK9-v5OFYu9M6ztYC-L69sw1omdyli89lZAfpWMMh9CRmJhM6KBqM_ipwoLtnxyxGsbCPhcQjuTvzm-ylN6VwTMmIlVyVSLKYZcdSjt_eCUN-41K7sD7GVmxZBAFILnBDmTGJmLkrU0KuuIpj8lI_E6Z6NnmuP2-RAQSHsfBQi6sssnXMo4HOW5gtPO7gDrUpVXID--1P4XndkoKn7Svw5n0zS9fv1hxBcYIHPPQUze2u30bAQt0n0iIyRLzaWuhtpAtd7ffwEbASgzB7E-NGF4tpV37e8KiA2xiGSRqT5ndu28fgpOY87gD3ArZDctZvvTCfHdAS5kEO3gnGGeZEVLDmfEsv8TGJa3AljVa5E40IQDsUXpQLi8G-UC41DWZu8EVT4rnYaCw1VX7ShOR1PNCCvjb8S8tfdudd9zhU3gEB0rxdeTy1tVbNLXW99y90xcwr1ZIDUwM_xQ_noO8FRhm0LoPC73Ef-J4ZBdrvWwauF3zJe33d4ibxEcb8_pz5WzFkeixYM2nsHhqHsBKw7JPouKNXRnl5IAE1eFmqDyC7G_VT7OF669xM6hbUt5G21JE4cNK6NNucS-fzg1JPX0-3VhsYZjj7D5uljRvQXrJ8iHgr_M6j2oLHvTAI2MLdq2qjZFDOCXsxBxJpbmLGBx9ow6ZerlUxzws2AWv2pkxggHsMIIB6AIBATCBozCBlTERMA8GA1UEChMIRnJlZSBUU0ExEDAOBgNVBAsTB1Jvb3QgQ0ExGDAWBgNVBAMTD3d3dy5mcmVldHNhLm9yZzEiMCAGCSqGSIb3DQEJARYTYnVzaWxlemFzQGdtYWlsLmNvbTESMBAGA1UEBxMJV3VlcnpidXJnMQ8wDQYDVQQIEwZCYXllcm4xCzAJBgNVBAYTAkRFAgkAwumGFg2o6c0wDQYJYIZIAWUDBAIDBQCggbgwGgYJKoZIhvcNAQkDMQ0GCyqGSIb3DQEJEAEEMBwGCSqGSIb3DQEJBTEPFw0yNjExMjcxNzQ3MDFaMCsGCyqGSIb3DQEJEAIMMRwwGjAYMBYEFEgf1TxTTThBgMAoZRmgNvmIVEdmME8GCSqGSIb3DQEJBDFCBEA1WghFQqM67ulpdodydEFOyfg_d8PpcAqRKGjyXCa9vo5DFU_Yu3O8x-qXu52usvNvor_rKQVIUhMJb4rowP9eMAoGCCqGSM49BAMEBGcwZQIxAL_Od0I5lD989Ogjh_j-Xj62ftDRrj-cpBifWMr35AQo3sVgaGUd1S38d329BI8-iQIwaNiuLgOpe8mbqjtjKVwoMbylAOfZx3ubXce5il3Bka3__cAtQjd54a0BL3W3blbB"
+    }
+  },
+  "POST /v1/relay/shares": {
+    "status": 201,
+    "type": "application/json",
+    "file": "relay.shares.post.json",
+    "request": "application/octet-stream up to 2 MiB; X-Share-TTL-Days, X-Share-Max-Views"
+  },
+  "GET /v1/relay/shares/{share_id}": {
+    "status": 200,
+    "type": "application/octet-stream",
+    "file": "relay.share.bin",
+    "errors": {
+      "404": "unknown",
+      "410": "expired or out of views"
+    }
+  },
+  "DELETE /v1/relay/shares/{share_id}": {
+    "status": 204,
+    "file": null,
+    "auth": "X-Delete-Token"
+  }
+}
