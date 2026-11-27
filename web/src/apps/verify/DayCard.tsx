@@ -5,14 +5,16 @@ import type { DayResult } from "../../core/bundle";
 import { codeKey, severity } from "../../core/codes";
 import { useI18n } from "../../i18n";
 import { Status, type Tone } from "../../ui/ui";
+import type { SimKind } from "./labels";
 
 const TONE: Record<DayResult["status"], Tone> = { green: "green", yellow: "yellow", red: "red" };
 
-export function DayCard({ day, demo }: { day: DayResult; demo: boolean }) {
+export function DayCard({ day, demo, simulated = {} }: { day: DayResult; demo: boolean; simulated?: Record<string, SimKind> }) {
   const { t, num, dateTime, dateTimeUtc, time } = useI18n();
   const s = day.summary;
   const unit = demo ? t("verify.unit.demo_min") : t("verify.unit.min");
   const badPackets = day.packetErrors.length;
+  const sims = day.devices.filter((d) => simulated[d.deviceId]);
   return (
     <section className={`card day day-${day.status}`} aria-label={day.label}>
       <header className="day-head">
@@ -26,6 +28,14 @@ export function DayCard({ day, demo }: { day: DayResult; demo: boolean }) {
           {t(`verify.status.${day.status}`)}
         </Status>
       </header>
+
+      {sims.map((d) => (
+        <p key={d.deviceId} className="sim-note" role="note">
+          <span aria-hidden="true">⚠ </span>
+          {t(`verify.sim.${simulated[d.deviceId]}`, { device: t(d.type === 1 ? "device.station" : "device.badge") })}{" "}
+          <span className="muted">({t("verify.sim.source")})</span>
+        </p>
+      ))}
 
       <p className="stamp">
         {day.genTime !== null
@@ -71,7 +81,7 @@ export function DayCard({ day, demo }: { day: DayResult; demo: boolean }) {
         <dl className="facts facts-tech">
           <div><dt>{t("verify.tech.packets")}</dt><dd>{t("verify.tech.n_of_n", { ok: day.validCount, all: day.packetCount })}{day.partial ? ` (${t("verify.tech.partial", { leaves: day.leafCount })})` : ""}</dd></div>
           {badPackets > 0 ? <div><dt>{t("verify.tech.bad")}</dt><dd>{day.packetErrors.map((e) => `#${e.index + 1} ${e.code}`).join(", ")}</dd></div> : null}
-          <div><dt>{t("verify.tech.devices")}</dt><dd>{day.devices.map((d) => `${t(d.type === 1 ? "device.station" : "device.badge")} ${d.deviceId}${d.siteCode ? ` (${d.siteCode})` : ""}`).join("; ") || "—"}</dd></div>
+          <div><dt>{t("verify.tech.devices")}</dt><dd>{day.devices.map((d) => `${t(d.type === 1 ? "device.station" : "device.badge")} ${d.deviceId}${d.siteCode ? ` (${d.siteCode})` : ""}${simulated[d.deviceId] ? ` [${simulated[d.deviceId] === "laptop" ? "laptop" : "SIM"}]` : ""}`).join("; ") || "—"}</dd></div>
           {s ? <div><dt>{t("verify.tech.coverage")}</dt><dd>{Object.entries(s.coverage).map(([id, pct]) => `${id.slice(0, 6)}… ${num(pct, 0)} %`).join("; ") || "—"}</dd></div> : null}
           <div><dt>day_id</dt><dd className="mono">{day.dayId}</dd></div>
         </dl>

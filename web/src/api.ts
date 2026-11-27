@@ -81,6 +81,7 @@ export function createApi(base = "", fetchImpl: FetchLike = (i, init) => fetch(i
   return {
     root: () => get<{ root_pub: string; root_key_id: string; fingerprint: string }>("/v1/registry/root"),
     cert: async (deviceId: string) => hexToBytes((await get<{ cert: string }>(`/v1/registry/certs/${deviceId}`)).cert),
+    deviceLabel: async (deviceId: string) => (await get<{ label: string | null }>(`/v1/registry/certs/${deviceId}`)).label,
     // site (public)
     siteInfo: () => get<SiteInfoDto>("/v1/site/info"),
     siteStatus: () => get<SiteStatusDto>("/v1/site/status"),

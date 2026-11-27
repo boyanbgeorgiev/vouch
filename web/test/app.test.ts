@@ -46,6 +46,7 @@ describe("i18n (AC-08)", () => {
     for (const x of ["wallet", "board", "site"]) used.add(`home.${x}`), used.add(`home.${x}.text`);
     for (const x of ["yours", "public", "choice"]) used.add(`onb.${x}.title`), used.add(`onb.${x}.text`);
     for (const x of ["freetsa", "digicert"]) used.add(`tsa.${x}`);
+    for (const x of ["sim", "laptop"]) used.add(`verify.sim.${x}`);
     const missing = [...used].filter((k) => !(k in bg) || !(k in en)).sort();
     expect(missing).toEqual([]);
     expect(used.size).toBeGreaterThan(200);
@@ -54,6 +55,13 @@ describe("i18n (AC-08)", () => {
   it("fills parameters and falls back to the key", () => {
     expect(translate("bg", "board.regime", { work: 10, rest: 50 })).toBe("10 мин работа / 50 мин почивка на час");
     expect(translate("en", "no.such.key")).toBe("no.such.key");
+  });
+});
+
+describe("simulators are named (§5.2)", () => {
+  it("SIM and laptop labels from the registry mark a device as simulated", async () => {
+    const { simKind } = await import("../src/apps/verify/labels");
+    expect([simKind("SIM"), simKind("SIM Бургас-1"), simKind("laptop"), simKind("Laptop"), simKind("Бургас-1"), simKind(null)]).toEqual(["sim", "sim", "laptop", "laptop", null, null]);
   });
 });
 

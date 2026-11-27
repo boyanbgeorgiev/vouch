@@ -10,6 +10,7 @@ import { useI18n } from "../../i18n";
 import { Banner, Card, Disclaimer, LangSwitch } from "../../ui/ui";
 import { verifyInWorker } from "./client";
 import { DayCard } from "./DayCard";
+import { useSimulated } from "./labels";
 import { listPackets, tamperBundle } from "./tamper";
 
 const SESSION_KEY = "pasport.share";
@@ -85,6 +86,7 @@ export default function Verify() {
   const otherRoot = result?.codes.includes("E-03");
   const allDemo = !!result && result.days.length > 0 && result.days.every((d) => d.devices.length > 0 && d.devices.every((x) => x.demo));
   const tampered = json !== null && original !== null && json !== original;
+  const simulated = useSimulated(result?.days.flatMap((d) => d.devices.map((x) => x.deviceId)) ?? []);
 
   return (
     <div className="page page-verify">
@@ -113,7 +115,7 @@ export default function Verify() {
       ) : null}
 
       <div aria-live="polite">
-        {result?.days.map((day) => <DayCard key={day.dayId} day={day} demo={result.demo} />)}
+        {result?.days.map((day) => <DayCard key={day.dayId} day={day} demo={result.demo} simulated={simulated} />)}
       </div>
 
       {result && result.days.length > 0 ? (

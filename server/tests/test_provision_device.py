@@ -150,6 +150,13 @@ def test_sim_keeps_its_key_in_a_file(server, tmp_path):
     assert provision.provision_device(o, ROOT_SEED, client, repo=tmp_path)["device_id"] == first["device_id"]
 
 
+def test_a_simulator_label_always_says_so():
+    assert provision.sim_label(None) == "SIM"
+    assert provision.sim_label("laptop") == "laptop"
+    assert provision.sim_label("SIM 2") == "SIM 2"
+    assert provision.sim_label("Бургас-1") == "SIM Бургас-1"
+
+
 @pytest.mark.parametrize("opts, message", [
     (dict(kind="badge", demo=True), "exactly one of --cal"),
     (dict(kind="badge", cal=12000, uncalibrated=True), "exactly one of --cal"),

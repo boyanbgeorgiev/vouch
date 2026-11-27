@@ -141,6 +141,14 @@ def check_options(o: DeviceOptions) -> None:
             raise ProvisionError("--site is at most 8 ASCII characters") from None
 
 
+def sim_label(label: Optional[str]) -> str:
+    if not label:
+        return "SIM"
+    if label.lower() == "laptop" or label.upper().startswith("SIM"):
+        return label
+    return f"SIM {label}"
+
+
 def build_cert(o: DeviceOptions, device_pub: bytes, root_seed: bytes, issued_at: int) -> bytes:
     """D-02 for this device, signed by the root (SPEC §4.2)."""
     flags = certs.FLAG_DEMO if o.demo else 0
@@ -288,7 +296,9 @@ def provision_device(o: DeviceOptions, root_seed: bytes, http, repo: Path = REPO
     if dev is None:
         seed, _ = read_or_create_seed(repo / "secrets" / f"sim_{o.kind}.key")
         device_pub = ed25519.public_key(seed)
-        label = o.label or "SIM"
+        # §5.2: a simulator is labelled so that the check can say so honestly. "laptop" is the microphone
+        # fallback of §11.2; any other label keeps a SIM prefix.
+        label = sim_label(o.label)
     else:
         device_pub = _device_key(dev, o)
         label = o.label

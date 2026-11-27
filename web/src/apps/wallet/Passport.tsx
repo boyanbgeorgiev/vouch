@@ -9,6 +9,7 @@ import { useI18n } from "../../i18n";
 import { Banner, Card, Status } from "../../ui/ui";
 import { verifyInWorker } from "../verify/client";
 import { DayCard } from "../verify/DayCard";
+import { useSimulated } from "../verify/labels";
 import { buildBundle, retryTimestamp } from "./logic";
 import type { DayRow } from "./store";
 import { useWallet } from "./useWallet";
@@ -68,6 +69,7 @@ function DayDetails({ day }: { day: DayRow }) {
   const [demo, setDemo] = useState(false);
   const [series, setSeries] = useState<Series | null>(null);
   const [failed, setFailed] = useState(false);
+  const simulated = useSimulated(result?.devices.map((d) => d.deviceId) ?? []);
 
   useEffect(() => {
     let alive = true;
@@ -111,7 +113,7 @@ function DayDetails({ day }: { day: DayRow }) {
           <Chart label={t("passport.chart.wbgt")} unit="°C" points={series.wbgt} />
         </>
       ) : null}
-      {result ? <DayCard day={result} demo={demo} /> : !failed ? <p role="status">{t("verify.loading")}</p> : null}
+      {result ? <DayCard day={result} demo={demo} simulated={simulated} /> : !failed ? <p role="status">{t("verify.loading")}</p> : null}
     </div>
   );
 }

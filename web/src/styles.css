@@ -116,6 +116,7 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .day-yellow { border-left: 8px solid #b45309; }
 .day-red { border-left: 8px solid var(--red); }
 .stamp { font-weight: 600; }
+.sim-note { background: #fff3c4; color: #5c3d00; border: 2px solid #b45309; border-radius: 8px; padding: 0.4rem 0.6rem; font-weight: 600; }
 .codes { list-style: none; padding: 0; margin: 0.5rem 0; }
 .code { padding: 0.3rem 0.5rem; border-radius: 6px; margin: 0.25rem 0; }
 .code-id { font-weight: 800; font-family: ui-monospace, Menlo, Consolas, monospace; }

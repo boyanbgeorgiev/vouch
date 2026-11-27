@@ -6,7 +6,6 @@
   "common.save": "Save",
   "common.back": "Back",
   "common.close": "Close",
-
   "home.lead": "The site is public. The body is yours. The proof survives.",
   "home.wallet": "Wallet",
   "home.wallet.text": "Your passport: noise and heat, day by day",
@@ -14,13 +13,11 @@
   "home.board.text": "Heat on the site, by team",
   "home.site": "Site",
   "home.site.text": "The employer's stations and teams",
-
   "status.green": "NORMAL",
   "status.yellow": "CAUTION: water every 15–20 min",
   "status.red": "WORK AND REST",
   "status.black": "STOP: rest in the shade",
   "status.grey": "NO DATA",
-
   "workload.rest": "rest",
   "workload.light": "light work",
   "workload.moderate": "moderate work",
@@ -37,17 +34,14 @@
   "decl.acclimatized": "acclimatized",
   "decl.unacclimatized": "not acclimatized",
   "decl.acclimatized.ask": "I have worked in heat for at least a week (I am acclimatized)",
-
   "device.badge": "Badge",
   "device.station": "Station",
   "tsa.freetsa": "FreeTSA",
   "tsa.digicert": "DigiCert",
-
   "noise.band.green": "Below the lower action value (80 dB)",
   "noise.band.yellow": "Above the lower action value (80 dB)",
   "noise.band.orange": "Above the upper action value (85 dB)",
   "noise.band.red": "Above the limit value (87 dB)",
-
   "board.title": "Board",
   "board.clock": "Time",
   "board.last": "last record {s} s ago",
@@ -59,7 +53,6 @@
   "board.phase.work": "WORK — {min} min left",
   "board.phase.rest": "REST NOW — {min} min left",
   "board.foot": "Teams are shown, not people.",
-
   "onb.yours.title": "Your passport",
   "onb.yours.text": "The badge measures the noise around you and signs the numbers. No sound is recorded. The numbers come to this phone, not to the company.",
   "onb.public.title": "The site is public",
@@ -67,7 +60,6 @@
   "onb.choice.title": "You decide who sees it",
   "onb.choice.text": "You choose which days to show a doctor or a lawyer, and for how long. They check the record without our server.",
   "onb.pair": "Pair a badge",
-
   "pair.title": "Pairing",
   "pair.scan": "Scan the badge sticker",
   "pair.scan.hint": "Point the camera at the QR code on the badge.",
@@ -76,7 +68,6 @@
   "pair.code": "Pairing code",
   "pair.install": "Add this page to the home screen: the phone then keeps the passport more safely.",
   "scan.nocamera": "The camera is not available. Use the fields below.",
-
   "wallet.nav": "Sections",
   "wallet.tab.today": "Today",
   "wallet.tab.passport": "Passport",
@@ -101,7 +92,6 @@
   "wallet.error.day_not_closed": "The day is still closing.",
   "wallet.error.day_incomplete": "Records of this day are missing on the phone.",
   "wallet.error.share_too_large": "The selection is too large. Choose fewer days.",
-
   "today.noise": "Noise",
   "today.noshift": "No shift has been started. The dose counts from the start of the shift.",
   "today.nodata": "NO DATA",
@@ -121,7 +111,6 @@
   "today.start": "Start shift",
   "today.end": "End shift",
   "today.started": "The shift started at {at}.",
-
   "shift.title": "Start shift",
   "shift.scan": "Scan the station sticker",
   "shift.scan.hint": "Point the camera at the QR code on the station.",
@@ -129,7 +118,6 @@
   "shift.pick.help": "The station's data is public. Picking it does not tell the site who you are.",
   "shift.decl": "Your work today",
   "shift.decl.help": "This is your own declaration. It is not signed and is shown as \"declared\".",
-
   "passport.empty": "No closed days yet. Start a shift from \"Today\".",
   "passport.closing": "Closing…",
   "passport.sealed": "Timestamp ✓ {tsa}",
@@ -140,7 +128,6 @@
   "passport.chart.laeq": "Noise LAeq",
   "passport.chart.wbgt": "Heat WBGT",
   "passport.chart.range": "{label}: from {min} to {max} {unit}",
-
   "share.days": "Which days",
   "share.none": "No closed days to share.",
   "share.options": "What and for how long",
@@ -163,7 +150,6 @@
   "share.qr.help": "The doctor scans the code with their phone camera. The key is in the code and never reaches the server.",
   "share.copy": "Copy the link",
   "share.copied": "Copied ✓",
-
   "settings.backup": "Backup",
   "settings.backup.help": "A file locked with a password. Keep it off the phone. Without the password nobody can read it, including us.",
   "settings.backup.password": "Password (at least 8 characters)",
@@ -180,7 +166,6 @@
   "settings.unpair.shift": "End the shift first.",
   "settings.about": "Licences and sources",
   "settings.about.text": "The software is open source (AGPL-3.0-or-later), the hardware is under CERN-OHL-S-2.0, the documentation under CC BY-SA 4.0. Heat limits follow NIOSH and ACGIH; noise follows Directive 2003/10/EC.",
-
   "verify.title": "Passport check",
   "verify.root": "Issuer (root):",
   "verify.loading": "Checking the record…",
@@ -219,7 +204,6 @@
   "verify.tamper.apply": "Tamper and check",
   "verify.tamper.reset": "Restore the real record",
   "verify.tamper.active": "DEMO: one record is tampered with in this phone's memory.",
-
   "sum.dose": "Noise dose",
   "sum.lex": "LEX,8h",
   "sum.lafmax": "Loudest noise",
@@ -228,7 +212,6 @@
   "sum.wbgt_mean": "Mean WBGT",
   "sum.red": "In work/rest regime",
   "sum.black": "In STOP",
-
   "site.title": "Site",
   "site.token.title": "Access",
   "site.token.label": "Admin token",
@@ -253,7 +236,6 @@
   "site.bankrupt.type": "Type FALIT to confirm",
   "site.bankrupt.button": "Bankruptcy",
   "site.bankrupt.done": "The company's database is deleted.",
-
   "code.E-01": "Damaged record",
   "code.E-02": "Unknown device",
   "code.E-03": "The device was not issued by a trusted issuer",
@@ -281,5 +263,8 @@
   "code.W-12": "The timestamp was taken late",
   "code.W-13": "The badge is not calibrated",
   "code.I-01": "The place is declared, not proven",
-  "code.I-02": "Workload and clothing were stated by the worker"
+  "code.I-02": "Workload and clothing were stated by the worker",
+  "verify.sim.sim": "{device}: data from a simulator, not from a real device",
+  "verify.sim.laptop": "{device}: the noise was measured with a laptop microphone, not with the badge",
+  "verify.sim.source": "according to the issuer's registry"
 }
