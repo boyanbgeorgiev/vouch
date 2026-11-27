@@ -56,7 +56,7 @@ static int hex_nibble(char c) {
     return -1;
 }
 
-static bool parse_hex(const String &s, uint8_t *out, size_t len) {
+bool parse_hex(const String &s, uint8_t *out, size_t len) {
     if (s.length() != len * 2) return false;
     for (size_t i = 0; i < len; i++) {
         int hi = hex_nibble(s[2 * i]), lo = hex_nibble(s[2 * i + 1]);

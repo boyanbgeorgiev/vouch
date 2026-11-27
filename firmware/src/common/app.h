@@ -19,6 +19,7 @@ void plog(const char *level, const char *module, const char *fmt, ...) __attribu
 #define LOGW(mod, ...) plog("WARN", mod, __VA_ARGS__)
 #define LOGE(mod, ...) plog("ERROR", mod, __VA_ARGS__)
 void serial_reply(const char *fmt, ...) __attribute__((format(printf, 1, 2)));  // the OK/ERR answer line
+bool parse_hex(const String &s, uint8_t *out, size_t len);  // exactly 2·len hex characters
 
 // ---- identity and NVS (§7.4) -------------------------------------------------------------------------------
 struct Identity {
@@ -50,6 +51,7 @@ bool sign_packet(psp_packet_fields &fields, uint8_t out[PSP_PACKET_LEN]);
 
 // ---- packet queue (§7.3): a ring of 256 records; on overflow the oldest is lost and counted ----------------
 #define PSP_QUEUE_LEN 256
+#define PSP_BATCH_MAX 32  // records per batch (spec/mqtt.md §2)
 void q_init();
 void q_push(const uint8_t p[PSP_PACKET_LEN]);
 size_t q_peek(uint8_t *out, size_t max_records);  // copies up to max_records from the head
@@ -68,6 +70,7 @@ bool net_wifi_up();
 bool net_link_up();              // MQTT connected and subscribed (or HTTPS mode with Wi-Fi)
 uint32_t net_sent_records();     // records the server has answered for (for the badge LED blink)
 int net_get_bin(const String &path, uint8_t *out, size_t len);  // HTTPS GET of exactly len bytes: HTTP status, -1, or -2 for another length
+int net_get(const String &path, String *body);                  // HTTPS GET: HTTP status or -1
 
 // ---- device hooks -------------------------------------------------------------------------------------
 void device_setup();                                       // pins, sensors, device tasks
@@ -76,3 +79,6 @@ bool device_sensor_error();                                // for the indication
 void device_indicate(uint32_t ms);                         // called every 50 ms by the indication task
 const char *device_topic_branch();                          // "site/stations" or "relay/badges"
 const char *device_http_path();                             // POST path for the HTTPS fallback
+// What goes on the wire for n queued packets: the packets themselves, or (badge, F-09) n sealed envelopes.
+// nullptr holds them in the queue (a badge without a paired wallet sends nothing, SPEC §4.6).
+const uint8_t *device_wire(const uint8_t *packets, size_t n, size_t *len);

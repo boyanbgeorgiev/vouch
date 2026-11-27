@@ -3,7 +3,9 @@
 // type-2 packet per interval. Audio lives only in the DMA buffers and the 1024-sample read buffer, which is
 // overwritten on every read: nothing is recorded, stored or sent except the four A-07 numbers.
 // link_task (F-08) keeps the newest packet of the station set with SETSTATION; packet_task links to it (D-01).
-// Not in v0.1: the sealed envelope (F-09).
+// With PSP_SEAL (F-09) packets leave sealed for the paired wallet (D-06): link_task also keeps its X25519 key
+// (GET .../recipient, NVS `wallet_pub`) and device_wire seals each batch on its way out.
+#include <ArduinoJson.h>
 #include <driver/i2s.h>
 #include <esp_task_wdt.h>
 #include <math.h>
@@ -25,10 +27,12 @@ static psp_noise s_meter;
 static QueueHandle_t s_closed;
 static volatile bool s_rawdb = false, s_mic_err = false;
 
-// F-08: the newest station packet, written by link_task (core 0) and read by packet_task (core 1)
+// Written by link_task (core 0) and read by packet_task (core 1) and net_task (core 0), under s_link_mux.
 static portMUX_TYPE s_link_mux = portMUX_INITIALIZER_UNLOCKED;
-static uint8_t s_link[PSP_PACKET_LEN];
+static uint8_t s_link[PSP_PACKET_LEN];  // F-08: the newest station packet
 static bool s_link_have = false;
+static uint8_t s_wallet[PSP_PUB_LEN];   // F-09: the paired wallet's X25519 key
+static bool s_wallet_have = false;
 
 // ---- tasks ----------------------------------------------------------------------------------------------
 
@@ -143,6 +147,46 @@ static void packet_task(void *) {
     }
 }
 
+static void set_wallet(const uint8_t *pub) {  // nullptr: no paired wallet
+    portENTER_CRITICAL(&s_link_mux);
+    s_wallet_have = pub != nullptr;
+    if (pub) memcpy(s_wallet, pub, PSP_PUB_LEN);
+    portEXIT_CRITICAL(&s_link_mux);
+}
+
+// F-09 (§4.6): the key the relay stored at pairing. 404 = not paired (or unpaired): hold the packets. A new pairing
+// shows up here within an interval; other errors keep the key we have.
+static void recipient_refresh() {
+    static int last_code = 0;
+    String body;
+    int code = net_get(String("/v1/relay/badges/") + g_id.id_hex + "/recipient", &body);
+    if (code == 200) {
+        JsonDocument doc;
+        uint8_t pub[PSP_PUB_LEN];
+        if (deserializeJson(doc, body) != DeserializationError::Ok || !parse_hex(String(doc["recipient_pub"] | ""), pub, sizeof pub)) {
+            code = -3;
+        } else {
+            bool changed;
+            portENTER_CRITICAL(&s_link_mux);
+            changed = !s_wallet_have || memcmp(pub, s_wallet, sizeof pub) != 0;
+            portEXIT_CRITICAL(&s_link_mux);
+            if (changed) {
+                set_wallet(pub);
+                store_set_str("wallet_pub", doc["recipient_pub"] | "");
+                LOGI("seal", "sealing for the paired wallet");
+            }
+        }
+    } else if (code == 404) {
+        set_wallet(nullptr);
+        store_set_str("wallet_pub", "");
+    }
+    if (code != last_code) {
+        if (code == 404) LOGI("seal", "no paired wallet: packets wait in the queue");
+        else if (code != 200) LOGW("seal", "GET recipient failed (%d)", code);
+        last_code = code;
+    }
+}
+
 // F-08 (§7.3): GET latest.bin of the station once per interval; checks length and type and keeps the packet.
 // No station set, no answer or a stale packet only means zeros in linked_hash (W-04 in the check).
 static void link_task(void *) {
@@ -150,6 +194,7 @@ static void link_task(void *) {
     int last_code = 0;  // the first answer is always logged
     for (;;) {
         esp_task_wdt_reset();
+        if (PSP_SEAL && g_state == ST_RUN) recipient_refresh();
         String station = store_get_str("station", STATION_ID);
         if (station.length() == 2 * PSP_DEVICE_ID_LEN && g_state == ST_RUN) {
             uint8_t p[PSP_PACKET_LEN];
@@ -177,6 +222,30 @@ static void link_task(void *) {
 }
 
 // ---- hooks ----------------------------------------------------------------------------------------------
+
+const uint8_t *device_wire(const uint8_t *packets, size_t n, size_t *len) {
+#if PSP_SEAL
+    static uint8_t sealed[PSP_BATCH_MAX * PSP_ENVELOPE_LEN];
+    uint8_t wallet[PSP_PUB_LEN];
+    portENTER_CRITICAL(&s_link_mux);
+    bool have = s_wallet_have;
+    if (have) memcpy(wallet, s_wallet, sizeof wallet);
+    portEXIT_CRITICAL(&s_link_mux);
+    if (!have || n > PSP_BATCH_MAX) return nullptr;
+    for (size_t i = 0; i < n; i++) {
+        uint8_t eph_sk[32], nonce[24];
+        esp_fill_random(eph_sk, sizeof eph_sk);  // fresh for every packet, with Wi-Fi on (§4.6)
+        esp_fill_random(nonce, sizeof nonce);
+        psp_seal(packets + i * PSP_PACKET_LEN, wallet, eph_sk, nonce, sealed + i * PSP_ENVELOPE_LEN);
+        psp_wipe(eph_sk, sizeof eph_sk);
+    }
+    *len = n * PSP_ENVELOPE_LEN;
+    return sealed;
+#else
+    *len = n * PSP_PACKET_LEN;
+    return packets;
+#endif
+}
 
 const char *device_topic_branch() { return "relay/badges"; }
 
@@ -257,6 +326,8 @@ void device_setup() {
     pinMode(PIN_LED, OUTPUT);
     pinMode(PIN_BUTTON, INPUT_PULLUP);
     s_closed = xQueueCreate(4, sizeof(Closed));
+    uint8_t pub[PSP_PUB_LEN];
+    if (PSP_SEAL && parse_hex(store_get_str("wallet_pub", ""), pub, sizeof pub)) set_wallet(pub);
     xTaskCreatePinnedToCore(audio_task, "audio", 4096, nullptr, 5, nullptr, 1);
     xTaskCreatePinnedToCore(packet_task, "packet", 6144, nullptr, 3, nullptr, 1);
     xTaskCreatePinnedToCore(link_task, "link", 8192, nullptr, 1, nullptr, 0);

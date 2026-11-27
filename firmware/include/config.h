@@ -18,6 +18,10 @@
 // Transport for packets (spec/mqtt.md §5): 1 = MQTT over WSS, 0 = HTTPS POST (the fallback; one line).
 #define PSP_USE_MQTT 1
 
+// Badge: 1 = every packet leaves sealed for the paired wallet (F-09, D-06), so the relay never sees the values;
+// nothing is sent before pairing. 0 = plain D-01 packets, the fallback if sealing fails on the board (one line).
+#define PSP_SEAL 1
+
 // Badge: the station whose latest packet is linked (F-08). Empty = no link (linked_hash is zeros). After the station
 // is provisioned, SETSTATION <device_id> over the serial port sets it in NVS (`station`) without a rebuild.
 #define STATION_ID ""

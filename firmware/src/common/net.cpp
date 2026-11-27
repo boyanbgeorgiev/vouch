@@ -22,7 +22,7 @@
 #endif
 
 #define VALID_UNIX 1767225600u  // 2026-01-01
-#define BATCH_MAX 32
+#define BATCH_MAX PSP_BATCH_MAX
 #define ACK_TIMEOUT_MS 10000
 #define SEND_PERIOD_MS 2000
 
@@ -94,6 +94,8 @@ static int http_request(const String &path, const uint8_t *body, size_t len, Str
     http.end();
     return code;
 }
+
+int net_get(const String &path, String *body) { return http_request(path, nullptr, 0, body); }
 
 int net_get_bin(const String &path, uint8_t *out, size_t len) {
     WiFiClientSecure secure;
@@ -256,11 +258,13 @@ static void handle_status(int status, int n, int accepted, int duplicates, int r
 
 #if !PSP_USE_MQTT
 static void send_https() {
-    size_t n = q_peek(s_batch_buf, BATCH_MAX);
+    size_t n = q_peek(s_batch_buf, BATCH_MAX), len;
     if (!n) return;
+    const uint8_t *wire = device_wire(s_batch_buf, n, &len);
+    if (!wire) return;
     s_pending = {true, 0, millis(), q_dropped(), n};
     String body;
-    int code = http_request(device_http_path(), s_batch_buf, n * PSP_PACKET_LEN, &body);
+    int code = http_request(device_http_path(), wire, len, &body);
     JsonDocument doc;
     int acc = 0, dup = 0, rej = 0;
     if (code == 200 && deserializeJson(doc, body) == DeserializationError::Ok) {
@@ -290,14 +294,16 @@ static void batches_tick() {
     }
     if (s_pending.active || !s_connected || !s_subscribed) return;
     if (millis() - s_last_send_ms < SEND_PERIOD_MS || (s_next_try_ms && (int32_t)(millis() - s_next_try_ms) < 0)) return;
-    size_t n = q_peek(s_batch_buf, BATCH_MAX);
+    size_t n = q_peek(s_batch_buf, BATCH_MAX), len;
     if (!n) return;
     s_last_send_ms = millis();
+    const uint8_t *wire = device_wire(s_batch_buf, n, &len);
+    if (!wire) return;
     uint32_t batch = s_next_batch++;
     char topic[96];
     snprintf(topic, sizeof topic, "%s/packets/%08lx", s_topic_base.c_str(), (unsigned long)batch);
     s_pending = {true, batch, millis(), q_dropped(), n};
-    if (esp_mqtt_client_publish(s_mqtt, topic, (const char *)s_batch_buf, n * PSP_PACKET_LEN, 1, 0) < 0) {
+    if (esp_mqtt_client_publish(s_mqtt, topic, (const char *)wire, len, 1, 0) < 0) {
         s_pending.active = false;
         backoff("publish failed");
     }

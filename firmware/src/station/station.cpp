@@ -212,6 +212,11 @@ static void packet_task(void *) {
 
 const char *device_topic_branch() { return "site/stations"; }
 const char *device_http_path() { return "/v1/site/packets"; }
+
+const uint8_t *device_wire(const uint8_t *packets, size_t n, size_t *len) {
+    *len = n * PSP_PACKET_LEN;  // the station stream is public: always plain D-01
+    return packets;
+}
 bool device_sensor_error() { return s_sensor_err; }
 
 bool device_command(const String &cmd, const String &args) {
