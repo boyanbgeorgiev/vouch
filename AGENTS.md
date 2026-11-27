@@ -7,15 +7,17 @@ Source of truth: spec/SPEC.md. If code and spec disagree, the spec wins.
 If the spec is unclear: write TODO(SPEC): <question>, choose the simpler option that keeps the demo (SPEC §13)
 working, and tell the team.
 
-## Scope (docs/decisions.md D-05)
-You own the device application:
-- `firmware/platformio.ini`, `firmware/include/config.h`, `firmware/include/secrets.h.example`
-- `firmware/src/common`: NVS and counter, Wi-Fi, time (SNTP, fallback `GET /v1/time`), queue, HTTPS client, LEDs,
-  states BOOT → PROVISION → WIFI → TIME → RUN (SPEC §7.2–7.7, §3.8)
-- the serial commands of SPEC §5.2 (`INFO`, `KEYGEN`, `SETCAL`, `SETCERT`, `SETURL`, `SETWIFI`, `SETWL`, `RAWDB`, `REBOOT`)
-- `firmware/src/station` and `firmware/src/badge` (SPEC §7.3, F-01..F-08, A-07)
-- `firmware/lib/pasport_core/wbgt` (A-01..A-04 in C, numeric tests from SPEC §12.2 in the `native` env)
-- `tools/gen_aweight.py`, `tools/calibrate.py`
+## Scope (docs/decisions.md D-05, changed 2026-11-27 22:45, see D-08)
+The device application is written: `firmware/src/common`, `src/station`, `src/badge`, `include/config.h`,
+`lib/pasport_core` wbgt/noise/counter, `tools/gen_aweight.py` and `tools/calibrate.py` (commits da149ad, be2b008,
+de94a2e). It builds for both boards and the native tests pass, but it has **not run on a board yet**.
+Bring-up steps and what to expect: `firmware/README.md`.
+
+Your job now is bring-up on the real hardware, not a rewrite:
+- flash, read the serial log, fix what the hardware shows. Keep changes small and say what you changed.
+- pins, sensor quirks and timing in `firmware/include/config.h`, `src/station`, `src/badge`.
+- `firmware/include/secrets.h` (local only).
+Do not restructure `src/common` (state machine, queue, MQTT stop-and-wait): tell Boyan first.
 
 You do not touch (owned by Boyan): `firmware/lib/monocypher`, `firmware/lib/pasport_core` packet, cert, sha256 and
 seal, `spec/vectors.json`, `server/`, `web/`, and the other `tools/`. Packets and certificates are built,
