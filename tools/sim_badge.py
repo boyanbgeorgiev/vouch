@@ -4,6 +4,7 @@
 
   python tools/sim_badge.py --station-id <hex16>                 secrets/sim_badge.key, forever
   python tools/sim_badge.py --kat --server <test server> --count 3
+  PSP_MQTT_PASS=... python tools/sim_badge.py --mqtt wss://passport.stampr.eu/mqtt   the firmware path (spec/mqtt.md)
 
 The badge must be paired first (claim code from `provision.py device --sim`, then the wallet or POST /v1/relay/pair);
 until then the relay answers 409. With --station-id, linked_hash is SHA-256 of that station's newest packet if it
@@ -40,27 +41,39 @@ def main() -> int:
     seed = simlib.load_seed(args, "badge")
     device_id = simlib.ed25519.public_key(seed)[:8]
     with httpx.Client(base_url=args.server, timeout=10) as client:
-        cert = simlib.fetch_cert(client, device_id.hex())
+        cert = simlib.fetch_cert(client, device_id.hex(), "badge" if args.kat else "")
         interval = cert.interval_s
-        print(f"badge {device_id.hex()} interval {interval} s, sending to {args.server}", flush=True)
+        link = simlib.MqttLink(args.mqtt, "relay/badges", device_id.hex(), 2) if args.mqtt else None
+        print(f"badge {device_id.hex()} interval {interval} s, sending to {args.mqtt or args.server}", flush=True)
         sent = 0
-        while True:
-            t = simlib.last_closed_interval(interval)
-            rng = random.Random(t)  # same interval, same values: a restart gives a duplicate, not E-09
-            laeq = round(args.laeq + rng.gauss(0, 1.5), 2)
-            vals = (laeq, round(laeq + 6 + rng.random() * 3, 2), float(interval), 0.0)
-            body = simlib.packets.packet_body(simlib.packets.TYPE_BADGE, device_id, t // interval, t, vals,
-                                              linked_hash(client, args.station_id, t, interval))
-            p = simlib.packets.sign_packet(body, seed)
-            batch = p + simlib.tampered(p) if args.tamper else p
-            r = client.post(f"/v1/relay/badges/{device_id.hex()}/packets", content=batch, headers=simlib.OCTET)
-            simlib.report(f"t={t} counter={t // interval}" + (" (+ tampered copy)" if args.tamper else ""), r)
-            if r.status_code == 409:
-                print("the badge is not paired yet: pair it in the wallet (claim code) first", flush=True)
-            sent += 1
-            if args.tamper or (args.count and sent >= args.count):
-                return 0 if r.status_code == 200 else 1
-            simlib.wait_for_next_boundary(interval)
+        try:
+            while True:
+                t = simlib.last_closed_interval(interval)
+                rng = random.Random(t)  # same interval, same values: a restart gives a duplicate, not E-09
+                laeq = round(args.laeq + rng.gauss(0, 1.5), 2)
+                vals = (laeq, round(laeq + 6 + rng.random() * 3, 2), float(interval), 0.0)
+                body = simlib.packets.packet_body(simlib.packets.TYPE_BADGE, device_id, t // interval, t, vals,
+                                                  linked_hash(client, args.station_id, t, interval))
+                p = simlib.packets.sign_packet(body, seed)
+                batch = p + simlib.tampered(p) if args.tamper else p
+                label = f"t={t} counter={t // interval}" + (" (+ tampered copy)" if args.tamper else "")
+                if link:
+                    ack = link.send(batch)
+                    simlib.report_ack(label, ack)
+                    status = ack.get("status")
+                else:
+                    r = client.post(f"/v1/relay/badges/{device_id.hex()}/packets", content=batch, headers=simlib.OCTET)
+                    simlib.report(label, r)
+                    status = r.status_code
+                if status == 409:
+                    print("the badge is not paired yet: pair it in the wallet (claim code) first", flush=True)
+                sent += 1
+                if args.tamper or (args.count and sent >= args.count):
+                    return 0 if status == 200 else 1
+                simlib.wait_for_next_boundary(interval)
+        finally:
+            if link:
+                link.close()
 
 
 if __name__ == "__main__":

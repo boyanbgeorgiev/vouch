@@ -4,6 +4,7 @@
 
   python tools/sim_station.py --server http://127.0.0.1:8000            secrets/sim_station.key, forever
   python tools/sim_station.py --kat --server <test server> --tamper     V1.3: accepted 1, the changed copy E-05
+  PSP_MQTT_PASS=... python tools/sim_station.py --mqtt wss://passport.stampr.eu/mqtt   the firmware path (spec/mqtt.md)
 
 The device needs a certificate in the registry and a row in site stations (`provision.py device --sim`).
 Counter = time / interval_s, so it only grows and needs no state file.
@@ -39,21 +40,34 @@ def main() -> int:
     seed = simlib.load_seed(args, "station")
     device_id = simlib.ed25519.public_key(seed)[:8]
     with httpx.Client(base_url=args.server, timeout=10) as client:
-        cert = simlib.fetch_cert(client, device_id.hex())
+        cert = simlib.fetch_cert(client, device_id.hex(), "station" if args.kat else "")
         interval = cert.interval_s
-        print(f"station {device_id.hex()} interval {interval} s, sending to {args.server}", flush=True)
+        link = simlib.MqttLink(args.mqtt, "site/stations", device_id.hex(), 1) if args.mqtt else None
+        print(f"station {device_id.hex()} interval {interval} s, sending to {args.mqtt or args.server}", flush=True)
         sent = 0
-        while True:
-            t = simlib.last_closed_interval(interval)
-            body = simlib.packets.packet_body(simlib.packets.TYPE_STATION, device_id, t // interval, t, values(args.profile, t))
-            p = simlib.packets.sign_packet(body, seed)
-            batch = p + simlib.tampered(p) if args.tamper else p
-            r = client.post("/v1/site/packets", content=batch, headers=simlib.OCTET)
-            simlib.report(f"t={t} counter={t // interval}" + (" (+ tampered copy)" if args.tamper else ""), r)
-            sent += 1
-            if args.tamper or (args.count and sent >= args.count):
-                return 0 if r.status_code == 200 else 1
-            simlib.wait_for_next_boundary(interval)
+        try:
+            while True:
+                t = simlib.last_closed_interval(interval)
+                body = simlib.packets.packet_body(simlib.packets.TYPE_STATION, device_id, t // interval, t,
+                                                  values(args.profile, t))
+                p = simlib.packets.sign_packet(body, seed)
+                batch = p + simlib.tampered(p) if args.tamper else p
+                label = f"t={t} counter={t // interval}" + (" (+ tampered copy)" if args.tamper else "")
+                if link:
+                    ack = link.send(batch)
+                    simlib.report_ack(label, ack)
+                    ok = ack.get("status") == 200
+                else:
+                    r = client.post("/v1/site/packets", content=batch, headers=simlib.OCTET)
+                    simlib.report(label, r)
+                    ok = r.status_code == 200
+                sent += 1
+                if args.tamper or (args.count and sent >= args.count):
+                    return 0 if ok else 1
+                simlib.wait_for_next_boundary(interval)
+        finally:
+            if link:
+                link.close()
 
 
 if __name__ == "__main__":

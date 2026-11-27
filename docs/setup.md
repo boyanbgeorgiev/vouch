@@ -175,3 +175,31 @@ sudo systemctl restart mosquitto                # само брокера; Apach
 sudo tail -f /var/log/mosquitto/mosquitto.log   # връзки и грешки; съдържанието не се логва
 mosquitto_sub -h 127.0.0.1 -u pasport-server -P "$PSP_MQTT_PASSWORD" -t 'pasport/v1/site/stations/+/status' -v
 ```
+
+## Интеграция с хардуера (S2.6)
+
+Редът, в който се пуска истинският хардуер. Всяка стъпка има проверка, преди да се мине към следващата.
+
+1. **Коренът (S0.2, на лаптопа):** `python tools/provision.py init-root` → commit и push на трите `root_pub` файла → на сървъра `git pull` и `systemctl --user restart pasport`. Проверка: `GET https://passport.stampr.eu/v1/registry/root` връща корена, а не 503.
+2. **Сървърът без хардуер (на лаптопа):**
+   - `PSP_ADMIN_TOKEN=... python tools/provision.py device --sim --type station --demo`
+   - `PSP_MQTT_PASS=... python tools/sim_station.py --server https://passport.stampr.eu --mqtt wss://passport.stampr.eu/mqtt --tamper`
+   - Очаква се потвърждение `status 200`, `accepted 1`, `rejected [{"i":1,"code":"E-05"}]`. Това е V1.3 по пътя на фърмуера.
+3. **Станцията:** `provision.py device --type station --demo --port <порт>`. Портът е USB порт на лаптопа или `rfc2217://localhost:4000?ign_set_control` през тунела. После на сървъра:
+   - `mosquitto_sub -h 127.0.0.1 -u pasport-server -P "$PSP_MQTT_PASSWORD" -t 'pasport/v1/+/+/+/status' -v` показва `{"online":true,…}`;
+   - `journalctl --user -u pasport -f` показва потвърждения 200 на всеки 10 s;
+   - `GET /v1/site/status` показва WBGT.
+4. **Значката:** `provision.py device --type badge --demo --cal <1/100 dB>` или `--uncalibrated`. Сдвоява се в портфейла с кода от стикера. Докато не е сдвоена, релето отговаря 409.
+
+| Потвърждение или симптом | Причина | Какво се прави |
+| --- | --- | --- |
+| MQTT `Not authorized` | грешна парола в `secrets.h` или грешен потребител | `pasport-device` и паролата от Боян |
+| няма потвърждение до 10 s | партида преди `MQTT_EVENT_SUBSCRIBED`, или `batch` не е 8 малки hex знака | spec/mqtt.md §5, стъпки 1–2 |
+| 503 `root key not provisioned` | стъпка 1 не е направена | `init-root` на лаптопа и рестарт тук |
+| `rejected` с E-02 | устройството не е в регистъра | `provision.py device` |
+| `rejected` с E-03 | сертификатът е от друг корен | провизиране отново с текущия корен |
+| `rejected` с E-05 | подписът не пасва: байтовете не са сглобени през C API | само `psp_packet_*` от `pasport_core` |
+| `rejected` с E-01 | `time` не е кратно на `interval_s` или пакетът не е 130 B | §7.5: началото на интервала |
+| `TIME` | часовникът на устройството е на повече от 24 h | SNTP или `GET /v1/time` |
+| 409 | значката не е сдвоена | кодът от стикера в портфейла |
+| 429 | над 120 записа в минута за едно устройство | отлагане 2, 4, 8 … 60 s |
