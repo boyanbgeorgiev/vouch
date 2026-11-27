@@ -111,6 +111,7 @@ describe("A-05 quality", () => {
     expect(isRestart(64, 65)).toBe(false);
     expect(isRestart(70, 129)).toBe(true);
     expect(isRestart(70, 75)).toBe(false);
+    expect(isRestart(undefined, 129)).toBe(false); // first packet of a day: the predecessor is unknown
     const cert = parseCert(hexToBytes(V.certs.station.hex));
     const pkt = (counter: number, time: number) => parsePacket(signPacket(packetBody({ type: 1, deviceId: cert.deviceId, counter, time, values: [40, 27, 33, 60] }), hexToBytes(V.seeds.station.seed)));
     expect(seriesWarnings({ cert, packets: [pkt(101, T0), pkt(102, T0 + 10), pkt(103, T0 + 20)] })).toEqual([]);
