@@ -118,3 +118,28 @@ def health(data_dir: Path) -> dict:
         except sqlite3.Error:
             out[name] = False
     return out
+
+
+def recreate(data_dir: Path, name: str) -> None:
+    """Deletes the file with its -wal and -shm and creates an empty schema (bankruptcy, reset-demo)."""
+    base = path(data_dir, name)
+    for suffix in ("", "-wal", "-shm"):
+        Path(str(base) + suffix).unlink(missing_ok=True)
+    with connect(data_dir, name) as conn:
+        conn.executescript(SCHEMAS[name])
+    conn.close()
+
+
+def cleanup(data_dir: Path, now: int, inbox_ttl_h: int) -> dict:
+    """The 60-second job of §8.2: inbox items older than the TTL, expired shares, tsa_log older than 30 days."""
+    conn = connect(data_dir, "relay")
+    try:
+        out = {
+            "items": conn.execute("DELETE FROM items WHERE received_at < ?", (now - inbox_ttl_h * 3600,)).rowcount,
+            "shares": conn.execute("DELETE FROM shares WHERE expires_at <= ?", (now,)).rowcount,
+            "tsa_log": conn.execute("DELETE FROM tsa_log WHERE created_at < ?", (now - 30 * 86400,)).rowcount,
+        }
+        conn.commit()
+    finally:
+        conn.close()
+    return out

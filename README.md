@@ -22,3 +22,10 @@
 Публичен адрес: https://passport.stampr.eu (D-01).
 
 Лицензи (SPEC §10.3): софтуер AGPL-3.0-or-later ([LICENSE](LICENSE)), хардуер CERN-OHL-S-2.0 и документация и спецификация CC BY-SA 4.0 ([LICENSES/](LICENSES/)). Ако организаторите искат разрешителен лиценз (Q-05), софтуерът минава на Apache-2.0.
+
+Веригата на FreeTSA за проверката на времевите печати (SPEC §5.5, K-04), изтеглена от freetsa.org в Спринт 0:
+
+```text
+2151b61137ffa86bf664691ba67e7da0b19f98c758e3d228d5d8ebf27e044438  server/tsa/cacert.pem
+8bfb0305bb64e2571ca507552ef3245cb1c2fee8728e0ff8689225081ea13467  server/tsa/tsa.crt
+```

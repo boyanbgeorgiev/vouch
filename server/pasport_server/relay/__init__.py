@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from .. import clock, db, ingest
+from .. import clock, db, ingest, tsa
 from ..auth import bearer, require_admin, same_hash, token_hash
 from ..errors import ApiError
 from ..ratelimit import limiter
@@ -20,6 +20,7 @@ router = APIRouter(prefix="/v1/relay")
 DEVICE_ID = re.compile(r"^[0-9a-f]{16}$")
 HEX32 = re.compile(r"^[0-9a-f]{64}$")
 MAX_BODY = ingest.MAX_BATCH * ingest.ENVELOPE
+MAX_SHARE = 2 * 1024 * 1024
 
 
 def b64url(raw: bytes) -> str:
@@ -44,6 +45,23 @@ class PairIn(BaseModel):
 
 class AckIn(BaseModel):
     up_to_seq: int
+
+
+class DigestIn(BaseModel):
+    digest: str
+
+
+class TsaVerifyIn(BaseModel):
+    digest: str
+    tsr: str
+
+
+def b64url_decode(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _ip(request: Request) -> str:
+    return request.client.host if request.client else "-"
 
 
 def _relay(request: Request):
@@ -170,6 +188,113 @@ def delete_inbox(inbox_id: str, request: Request):
     conn = _open_inbox(request, inbox_id)
     try:
         conn.execute("DELETE FROM inboxes WHERE inbox_id = ?", (inbox_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return Response(status_code=204)
+
+
+# ---- K-04 timestamps --------------------------------------------------------------------------------
+
+@router.post("/tsa")
+def timestamp(body: DigestIn, request: Request):
+    if not limiter.allow("tsa", _ip(request)):
+        raise ApiError(429)
+    if not HEX32.match(body.digest):
+        raise ApiError(400, "BAD_REQUEST", "digest is 64 hex (SHA-256)")
+    result = tsa.stamp(request.app.state.settings, body.digest)
+    if not result["tokens"]:
+        raise ApiError(502, "UPSTREAM", "no TSA answered")
+    return {"tokens": [{"tsa": t["tsa"], "tsr": b64url(t["der"]), "gen_time": t["gen_time"]} for t in result["tokens"]],
+            "errors": result["errors"]}
+
+
+@router.post("/tsa/verify")
+def timestamp_verify(body: TsaVerifyIn, request: Request):
+    if not limiter.allow("tsa", _ip(request)):
+        raise ApiError(429)
+    if not HEX32.match(body.digest):
+        raise ApiError(400, "BAD_REQUEST", "digest is 64 hex (SHA-256)")
+    try:
+        der = b64url_decode(body.tsr)
+    except ValueError:
+        raise ApiError(400, "BAD_REQUEST", "tsr is base64url")
+    return tsa.check(request.app.state.settings, body.digest, der)
+
+
+# ---- K-05 shares ------------------------------------------------------------------------------------
+
+def _header_int(request: Request, name: str, default: Optional[int], low: int, high: Optional[int]):
+    raw = request.headers.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ApiError(400, "BAD_REQUEST", f"{name} is an integer")
+    if value < low or (high is not None and value > high):
+        raise ApiError(400, "BAD_REQUEST", f"{name} is out of range")
+    return value
+
+
+@router.post("/shares", status_code=201)
+async def create_share(request: Request):
+    settings = request.app.state.settings
+    if not limiter.allow("share_create", _ip(request)):
+        raise ApiError(429)
+    ttl_days = _header_int(request, "x-share-ttl-days", settings.share_ttl_default_d, 1, settings.share_ttl_max_d)
+    max_views = _header_int(request, "x-share-max-views", None, 1, None)
+    blob = await request.body()
+    if not blob:
+        raise ApiError(400, "BAD_REQUEST", "empty share")
+    if len(blob) > MAX_SHARE:
+        raise ApiError(413, "TOO_LARGE", "a share is at most 2 MiB")
+    share_id, delete_token = b64url(secrets.token_bytes(16)), b64url(secrets.token_bytes(32))
+    now = clock.now()
+    expires_at = now + ttl_days * 86400
+
+    def store():
+        conn = db.connect(settings.data_dir, "relay")
+        try:
+            conn.execute("INSERT INTO shares(share_id, blob, created_at, expires_at, delete_hash, max_views) "
+                         "VALUES (?, ?, ?, ?, ?, ?)", (share_id, blob, now, expires_at, token_hash(delete_token), max_views))
+            conn.commit()
+        finally:
+            conn.close()
+
+    await run_in_threadpool(store)
+    return JSONResponse({"share_id": share_id, "expires_at": expires_at, "delete_token": delete_token}, status_code=201)
+
+
+@router.get("/shares/{share_id}")
+def read_share(share_id: str, request: Request):
+    if not limiter.allow("read", _ip(request)):
+        raise ApiError(429)
+    conn = _relay(request)
+    try:
+        row = conn.execute("SELECT blob, expires_at, views, max_views FROM shares WHERE share_id = ?",
+                           (share_id,)).fetchone()
+        if row is None:
+            raise ApiError(404)
+        blob, expires_at, views, max_views = row
+        if expires_at <= clock.now() or (max_views is not None and views >= max_views):
+            raise ApiError(410, "GONE", "the share expired or has no views left")
+        conn.execute("UPDATE shares SET views = views + 1 WHERE share_id = ?", (share_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return Response(bytes(blob), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@router.delete("/shares/{share_id}", status_code=204)
+def delete_share(share_id: str, request: Request):
+    token = request.headers.get("x-delete-token", "")
+    conn = _relay(request)
+    try:
+        row = conn.execute("SELECT delete_hash FROM shares WHERE share_id = ?", (share_id,)).fetchone()
+        if row is None or not token or not same_hash(bytes(row[0]), token_hash(token)):
+            raise ApiError(403, "FORBIDDEN", "wrong delete token")
+        conn.execute("DELETE FROM shares WHERE share_id = ?", (share_id,))
         conn.commit()
     finally:
         conn.close()

@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
-from . import config, db, mqtt
+from . import clock, config, db, mqtt
 from .errors import STATUS_CODES, ApiError, error_response
 from .registry import router as registry_router
 from .relay import router as relay_router
@@ -83,6 +83,54 @@ class SecurityHeaders:
         await self.app(scope, receive, send_headers)
 
 
+MAX_JSON = 64 * 1024
+MAX_SHARE = 2 * 1024 * 1024
+
+
+class BodyLimit:
+    """413 for bodies over SPEC §8.5: a share up to 2 MiB, everything else up to 64 KiB (batches are far smaller)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit = MAX_SHARE if scope["path"] == "/v1/relay/shares" else MAX_JSON
+        declared = dict(scope.get("headers") or []).get(b"content-length")
+        if declared is not None and declared.isdigit() and int(declared) > limit:
+            return await error_response(413, "TOO_LARGE", "request body too large")(scope, receive, send)
+        seen = 0
+
+        async def counted():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > limit:
+                    raise _TooLarge()
+            return message
+
+        try:
+            await self.app(scope, counted, send)
+        except _TooLarge:
+            await error_response(413, "TOO_LARGE", "request body too large")(scope, receive, send)
+
+
+class _TooLarge(Exception):
+    pass
+
+
+async def housekeeping(settings) -> None:
+    """Every 60 s (§8.2): old inbox items, expired shares, tsa_log over 30 days."""
+    while True:
+        try:
+            await asyncio.to_thread(db.cleanup, settings.data_dir, clock.now(), settings.inbox_ttl_h)
+        except Exception as e:  # keep the loop alive; the next run tries again
+            access_log.warning("cleanup failed (%s)", type(e).__name__)
+        await asyncio.sleep(60)
+
+
 class WebApp(StaticFiles):
     """The web build; client routes of the single-page app fall back to index.html."""
 
@@ -107,11 +155,13 @@ def create_app(settings: Optional[config.Settings] = None) -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
-        task = asyncio.create_task(mqtt.run(settings)) if settings.mqtt_password else None
+        tasks = [asyncio.create_task(housekeeping(settings))]
+        if settings.mqtt_password:
+            tasks.append(asyncio.create_task(mqtt.run(settings)))
         try:
             yield
         finally:
-            if task is not None:
+            for task in tasks:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
@@ -153,6 +203,7 @@ def create_app(settings: Optional[config.Settings] = None) -> FastAPI:
         app.add_middleware(
             CORSMiddleware, allow_origins=[settings.public_origin], allow_methods=["GET", "POST", "PUT", "DELETE"],
             allow_headers=["Authorization", "Content-Type", "X-Share-TTL-Days", "X-Share-Max-Views", "X-Delete-Token"])
+    app.add_middleware(BodyLimit)
     app.add_middleware(SecurityHeaders)
     app.add_middleware(AccessLog, routes=app.router.routes)
     return app
