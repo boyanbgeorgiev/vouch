@@ -134,7 +134,7 @@ static void sensor_task(void *) {
     int16_t off_tg = store_get_i16("off_tg", 0), off_tnwb = store_get_i16("off_tnwb", 0);
     for (;;) {
         esp_task_wdt_reset();
-        // on the 2-s grid, so the 750 ms conversion never crosses an interval boundary (multiples of 10 s)
+        // on the 2-s grid, so the conversion never crosses an interval boundary (multiples of 10 s)
         struct timeval tv;
         gettimeofday(&tv, nullptr);
         uint32_t wait_ms = (uint32_t)((2 - tv.tv_sec % 2) * 1000 - tv.tv_usec / 1000);
@@ -142,7 +142,7 @@ static void sensor_task(void *) {
         uint32_t t = now_unix();
         s_ds_tg.requestTemperatures();  // non-blocking (setWaitForConversion(false))
         s_ds_tnwb.requestTemperatures();
-        vTaskDelay(pdMS_TO_TICKS(750));
+        vTaskDelay(pdMS_TO_TICKS(800));  // 12-bit conversion: up to 750 ms
         float v[4] = {read_ds(s_ds_tg, off_tg), read_ds(s_ds_tnwb, off_tnwb), NAN, NAN};
         if (!s_has_sht) s_has_sht = s_sht.begin(SHT31_ADDR);
         if (s_has_sht) {
