@@ -6,14 +6,29 @@
                                          firmware/include/root_pub.h, server/pasport_server/root_pub.txt
                                          and web/src/core/root_pub.ts
 
+  PSP_ADMIN_TOKEN=... python tools/provision.py device --port /dev/ttyUSB0 --type station --demo
+  PSP_ADMIN_TOKEN=... python tools/provision.py device --port /dev/ttyUSB1 --type badge --demo --cal 12000
+  PSP_ADMIN_TOKEN=... python tools/provision.py device --sim --type badge --demo --uncalibrated
+
+`device` talks to the device over the serial port (115200 baud, also rfc2217:// URLs): INFO, KEYGEN, INFO,
+SETCAL (badge), SETCERT with a D-02 certificate signed by the root, SETURL. Then it registers the certificate
+(POST /v1/registry/certs), the badge's claim code (POST /v1/relay/admin/claims) or the station
+(POST /v1/site/admin/stations), and writes stickers/<device_id>.png with the D-07 QR. Running it again on the
+same device keeps its key, replaces the certificate (e.g. after calibration) and issues a new claim code.
+`--sim` keeps the device key in secrets/sim_<type>.key instead of a device and labels it SIM in the registry.
+
 Running init-root again keeps the existing key and rewrites the three public files from it.
-The seed is never printed.
+Seeds, the admin token and claim codes are never printed; the claim code is only on the sticker.
 """
 import argparse
+import hashlib
 import os
 import secrets
 import sys
+import time
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "server"))
@@ -22,6 +37,11 @@ from pasport_server.core import cert as certs  # noqa: E402
 from pasport_server.core import ed25519  # noqa: E402
 
 ROOT_KEY = Path("secrets") / "root.key"
+STICKERS = Path("stickers")
+DEFAULT_SERVER = "https://passport.stampr.eu"
+DEFAULT_SITE = "BURGAS01"
+TYPES = {"station": 1, "badge": 2}
+CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 ROOT_PUB_H = Path("firmware") / "include" / "root_pub.h"
 ROOT_PUB_TXT = Path("server") / "pasport_server" / "root_pub.txt"
 ROOT_PUB_TS = Path("web") / "src" / "core" / "root_pub.ts"
@@ -86,11 +106,284 @@ def init_root(repo: Path = REPO) -> dict:
             "files": [str(p) for p in outputs]}
 
 
+class ProvisionError(RuntimeError):
+    """A step failed; the message never contains a secret."""
+
+
+@dataclass
+class DeviceOptions:
+    kind: str                      # "station" or "badge"
+    demo: bool = False
+    site: str = DEFAULT_SITE       # station only
+    outdoor: bool = False          # station only
+    cal: Optional[int] = None      # badge: calibration offset in 1/100 dB (A-06)
+    uncalibrated: bool = False     # badge: no reference meter (W-13)
+    label: Optional[str] = None
+    url: Optional[str] = None      # SETURL; defaults to the server URL
+
+
+def check_options(o: DeviceOptions) -> None:
+    if o.kind not in TYPES:
+        raise ProvisionError("--type is station or badge")
+    if o.kind == "badge":
+        if (o.cal is None) == (not o.uncalibrated):
+            raise ProvisionError("a badge needs exactly one of --cal <1/100 dB> or --uncalibrated")
+        if o.outdoor:
+            raise ProvisionError("--outdoor is for stations only")
+        if o.cal is not None and not -32768 <= o.cal <= 32767:
+            raise ProvisionError("--cal is an int16 in 1/100 dB, e.g. 12000")
+    else:
+        if o.cal is not None or o.uncalibrated:
+            raise ProvisionError("--cal and --uncalibrated are for badges only")
+        try:
+            certs.encode_site_code(o.site)
+        except (ValueError, UnicodeEncodeError):
+            raise ProvisionError("--site is at most 8 ASCII characters") from None
+
+
+def build_cert(o: DeviceOptions, device_pub: bytes, root_seed: bytes, issued_at: int) -> bytes:
+    """D-02 for this device, signed by the root (SPEC §4.2)."""
+    flags = certs.FLAG_DEMO if o.demo else 0
+    if o.kind == "station" and o.outdoor:
+        flags |= certs.FLAG_OUTDOOR
+    if o.kind == "badge" and o.uncalibrated:
+        flags |= certs.FLAG_UNCALIBRATED
+    interval_s, time_scale = (10, 60) if o.demo else (60, 1)
+    body = certs.cert_body(
+        TYPES[o.kind], flags, device_pub, o.site if o.kind == "station" else "", issued_at,
+        interval_s, time_scale, (o.cal or 0) if o.kind == "badge" else 0, ed25519.public_key(root_seed),
+    )
+    return certs.sign_cert(body, root_seed)
+
+
+def new_claim_code() -> str:
+    """12 Crockford Base32 characters, 60 random bits (D-07)."""
+    n = secrets.randbits(60)
+    return "".join(CROCKFORD[(n >> (5 * i)) & 31] for i in reversed(range(12)))
+
+
+def format_claim(code: str) -> str:
+    return "-".join(code[i:i + 4] for i in range(0, 12, 4))
+
+
+def sticker_payload(kind: str, device_id: str, claim_code: str = "", site: str = "") -> str:
+    """D-07 QR content: PSPB1.<id>.<claim_code> or PSPS1.<id>.<site_code>. No URL."""
+    return f"PSPB1.{device_id}.{claim_code}" if kind == "badge" else f"PSPS1.{device_id}.{site}"
+
+
+def write_sticker(path: Path, payload: str, lines: list) -> Path:
+    """QR plus the readable lines under it. The badge sticker holds the claim code: keep it private."""
+    import qrcode
+    from PIL import Image, ImageDraw, ImageFont
+
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2)
+    qr.add_data(payload)
+    qr.make(fit=True)
+    code = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    try:
+        font = ImageFont.load_default(size=30)
+    except TypeError:  # Pillow without FreeType
+        font = ImageFont.load_default()
+    line_h = 42
+    img = Image.new("RGB", (max(code.width, 560), code.height + line_h * len(lines) + 16), "white")
+    img.paste(code, ((img.width - code.width) // 2, 0))
+    draw = ImageDraw.Draw(img)
+    for k, text in enumerate(lines):
+        w = draw.textlength(text, font=font)
+        draw.text(((img.width - w) / 2, code.height + 4 + k * line_h), text, fill="black", font=font)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    img.save(path, "PNG")
+    return path
+
+
+class SerialDevice:
+    """The §5.2 line protocol: one command per line, the answer is the next line starting with OK or ERR.
+    Log lines from the firmware ([unix] LEVEL module: …) in between are skipped."""
+
+    def __init__(self, port: str, timeout: float = 10.0):
+        import serial
+
+        self.timeout = timeout
+        self.port = serial.serial_for_url(port, baudrate=115200, timeout=0.2)
+
+    def command(self, line: str) -> str:
+        self.port.write((line + "\n").encode("ascii"))
+        self.port.flush()
+        deadline = time.monotonic() + self.timeout
+        while time.monotonic() < deadline:
+            raw = self.port.readline().decode("ascii", errors="replace").strip()
+            if raw.startswith("OK") or raw.startswith("ERR"):
+                return raw
+        raise ProvisionError(f"no answer to {line.split(' ')[0]} within {self.timeout:.0f} s")
+
+    def wait_ready(self, seconds: float = 12.0) -> None:
+        """Opening the port may reset the board; INFO until it answers."""
+        deadline = time.monotonic() + seconds
+        self.port.reset_input_buffer()
+        while time.monotonic() < deadline:
+            try:
+                if self.command("INFO").startswith("OK"):
+                    return
+            except ProvisionError:
+                pass
+        raise ProvisionError("the device does not answer INFO; check the port and the firmware")
+
+    def close(self) -> None:
+        self.port.close()
+
+
+def parse_info(line: str) -> dict:
+    """OK type=<1|2> id=<hex16> pub=<hex64> cert=<0|1> ctr=<n> url=<url> fw=<version>"""
+    if not line.startswith("OK"):
+        raise ProvisionError(f"INFO failed: {line}")
+    return dict(part.split("=", 1) for part in line.split()[1:] if "=" in part)
+
+
+def _device_key(dev, o: DeviceOptions) -> bytes:
+    """INFO, KEYGEN, INFO; returns the device public key. An existing key is kept."""
+    info = parse_info(dev.command("INFO"))
+    if info.get("type") != str(TYPES[o.kind]):
+        other = {"1": "station", "2": "badge"}.get(info.get("type", ""), "unknown")
+        raise ProvisionError(f"the firmware is a {other}, not a {o.kind}")
+    answer = dev.command("KEYGEN")
+    if not (answer.startswith("OK") or answer == "ERR exists"):
+        raise ProvisionError(f"KEYGEN failed: {answer}")
+    info = parse_info(dev.command("INFO"))
+    pub_hex = info.get("pub", "")
+    if len(pub_hex) != 64 or info.get("id") != pub_hex[:16]:
+        raise ProvisionError("INFO did not return a public key after KEYGEN")
+    return bytes.fromhex(pub_hex)
+
+
+def _expect_ok(dev, line: str) -> None:
+    answer = dev.command(line)
+    if not answer.startswith("OK"):
+        raise ProvisionError(f"{line.split(' ')[0]} failed: {answer}")
+
+
+def _post(http, path: str, body: dict) -> dict:
+    r = http.post(path, json=body)
+    if r.status_code not in (200, 201):
+        try:
+            err = r.json().get("error", {})
+            detail = f"{err.get('code', '')} {err.get('message', '')}".strip()
+        except ValueError:
+            detail = r.text[:200]
+        raise ProvisionError(f"POST {path} -> HTTP {r.status_code} {detail}")
+    return r.json()
+
+
+def provision_device(o: DeviceOptions, root_seed: bytes, http, repo: Path = REPO, dev=None,
+                     now=time.time) -> dict:
+    """One device (or a simulator when dev is None). `http` is an httpx-style client whose base URL is the
+    server and whose headers carry the admin token. Returns the result; the claim code is in it for the
+    sticker but the CLI never prints it."""
+    check_options(o)
+    root_pub = ed25519.public_key(root_seed)
+    r = http.get("/v1/registry/root")
+    if r.status_code != 200 or r.json().get("root_pub") != root_pub.hex():
+        raise ProvisionError("the server does not trust this root key (GET /v1/registry/root); run init-root "
+                             "on this laptop, push the three public files and restart the server")
+
+    if dev is None:
+        seed, _ = read_or_create_seed(repo / "secrets" / f"sim_{o.kind}.key")
+        device_pub = ed25519.public_key(seed)
+        label = o.label or "SIM"
+    else:
+        device_pub = _device_key(dev, o)
+        label = o.label
+    device_id = device_pub[:8].hex()
+
+    cert = build_cert(o, device_pub, root_seed, int(now()))
+    if dev is not None:
+        if o.kind == "badge":
+            _expect_ok(dev, f"SETCAL {o.cal or 0}")
+        _expect_ok(dev, "SETCERT " + cert.hex())
+        _expect_ok(dev, "SETURL " + (o.url or str(http.base_url).rstrip("/")))
+
+    _post(http, "/v1/registry/certs", {"cert": cert.hex(), "label": label})
+    claim = ""
+    if o.kind == "badge":
+        claim = new_claim_code()
+        claim_hash = hashlib.sha256(claim.encode("ascii")).hexdigest()
+        _post(http, "/v1/relay/admin/claims", {"device_id": device_id, "claim_hash": claim_hash})
+        lines = [format_claim(claim), device_id]
+    else:
+        _post(http, "/v1/site/admin/stations", {"station_id": device_id, "label": label or o.site})
+        lines = [o.site, device_id]
+    payload = sticker_payload(o.kind, device_id, claim, o.site)
+    sticker = write_sticker(repo / STICKERS / f"{device_id}.png", payload, lines)
+    return {"device_id": device_id, "kind": o.kind, "label": label, "sticker": str(sticker),
+            "claim_code": claim, "payload": payload, "cert": cert.hex()}
+
+
+def http_client(server: str, token: str):
+    import httpx
+
+    return httpx.Client(base_url=server, headers={"Authorization": f"Bearer {token}"}, timeout=15)
+
+
+def load_root_seed(repo: Path = REPO) -> bytes:
+    path = repo / ROOT_KEY
+    if not path.exists():
+        raise ProvisionError(f"{ROOT_KEY} not found: run `provision.py init-root` on this laptop first")
+    seed = path.read_bytes()
+    if len(seed) != 32:
+        raise ProvisionError(f"{ROOT_KEY} is not a 32-byte seed")
+    return seed
+
+
+def run_device(args) -> int:
+    token = os.environ.get("PSP_ADMIN_TOKEN", "")
+    if not token:
+        raise ProvisionError("set PSP_ADMIN_TOKEN in the environment (it is never printed)")
+    o = DeviceOptions(kind=args.type, demo=args.demo, site=args.site, outdoor=args.outdoor, cal=args.cal,
+                      uncalibrated=args.uncalibrated, label=args.label, url=args.url)
+    check_options(o)
+    root_seed = load_root_seed()
+    dev = None
+    if not args.sim:
+        if not args.port:
+            raise ProvisionError("--port is required unless --sim")
+        dev = SerialDevice(args.port)
+        dev.wait_ready()
+    try:
+        with http_client(args.server, token) as http:
+            result = provision_device(o, root_seed, http, dev=dev)
+    finally:
+        if dev is not None:
+            dev.close()
+    print(f"{result['kind']} {result['device_id']} provisioned{' (SIM)' if args.sim else ''}, "
+          f"label {result['label'] or '-'}")
+    print(f"sticker {result['sticker']}" + ("  (holds the claim code: keep it private)" if o.kind == "badge" else ""))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init-root", help="create the root key once; write its public key to the three places")
+    d = sub.add_parser("device", help="provision a station or badge (or a simulator with --sim)")
+    d.add_argument("--type", required=True, choices=sorted(TYPES))
+    d.add_argument("--port", help="serial port, e.g. /dev/ttyUSB0, COM3 or rfc2217://localhost:4000?ign_set_control")
+    d.add_argument("--sim", action="store_true", help="key in secrets/sim_<type>.key instead of a device")
+    d.add_argument("--demo", action="store_true", help="DEMO certificate: interval 10 s, 1 minute = 1 hour")
+    d.add_argument("--site", default=DEFAULT_SITE, help="station site code, at most 8 ASCII characters")
+    d.add_argument("--outdoor", action="store_true", help="station in the sun (OUTDOOR flag, A-01)")
+    cal = d.add_mutually_exclusive_group()
+    cal.add_argument("--cal", type=int, help="badge calibration offset in 1/100 dB, e.g. 12000 (A-06)")
+    cal.add_argument("--uncalibrated", action="store_true", help="badge without a reference meter (W-13)")
+    d.add_argument("--label", help="registry label (default: SIM for --sim)")
+    d.add_argument("--server", default=os.environ.get("PSP_SERVER", DEFAULT_SERVER), help="backend base URL")
+    d.add_argument("--url", help="base URL written to the device with SETURL (default: --server)")
     args = parser.parse_args()
+
+    if args.command == "device":
+        try:
+            return run_device(args)
+        except ProvisionError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
 
     if args.command == "init-root":
         result = init_root()
