@@ -1,0 +1,60 @@
+# CLAUDE.md — Pasport (LiberHack Ed. 2)
+
+Source of truth: spec/SPEC.md. If code and spec disagree, the spec wins.
+If the spec is unclear: write TODO(SPEC): <question>, choose the simpler option that keeps the demo (SPEC §13) working, tell Boyan.
+
+## Hard rules
+1. Read SPEC §4 (formats), §5 (crypto), §6 (algorithms) before touching any core/ code.
+2. Never change D-01..D-08 layouts, context strings (PASPORT1, PSPRTCRT), Merkle leaf order or reason codes
+   without a spec version bump and new vectors.
+3. Crypto is test-first: every core function passes spec/vectors.json in C (native), Python and TypeScript.
+4. Monocypher: only crypto_ed25519_* from optional/monocypher-ed25519. Never crypto_eddsa_* (BLAKE2b, incompatible).
+5. @noble/curves: ed25519.verify(sig, msg, pub, { zip215: false }). @noble/* stays on ^1.
+6. Never log or print: seeds, root key, inbox tokens, claim codes, share keys, Authorization headers, badge values.
+   Never record or store audio.
+7. No data means GREY. Never show GREEN for stale or missing data.
+8. All user-facing strings go through i18n keys. Every status = colour + icon + word.
+9. No new dependencies outside SPEC §10.2 without asking.
+10. One module per session. A task is done only when its validation in SPEC §11 passes.
+11. Code, identifiers and comments in English.
+
+## Commands
+firmware:  pio test -e native | pio run -e station -t upload | pio run -e badge -t upload | pio device monitor
+server:    pytest -q | uvicorn pasport_server.main:app --host 0.0.0.0 --port 8000
+web:       npm test | npm run dev | npm run build
+tools:     python tools/make_vectors.py --check | python tools/sim_station.py | python tools/sim_badge.py
+
+## Where things are
+Everything above this heading is SPEC §10.4 verbatim. This section was added during pre-event setup on 2026-11-27.
+
+- `spec/SPEC.md`: the spec, in Bulgarian. §1 scope (F-xx, N-xx) · §2 architecture · §3 hardware ·
+  §4 formats D-01..D-08 · §5 crypto K-01..K-06 + reason codes · §6 algorithms A-01..A-09 · §7 firmware ·
+  §8 backend (env, DB schema, API) · §9 web apps · §10 repo + stack · §11 sprints S#.# / V#.# ·
+  §12 tests + KAT vectors · §13 demo · §14 risks, open questions, glossary.
+- `docs/plan.md`: the original "План" tab. It is older than the spec, and the spec wins (SPEC §4.9 lists what changed).
+- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-04 and every contract change after H+3.
+  D-01 is decided: the app is served at https://passport.stampr.eu from this host. Devices use HTTPS over the
+  hotspot's mobile data, not LAN HTTP. This deviates from SPEC §2.3 and §7.6; the formats are unchanged.
+- `docs/setup.md`: the installed toolchain (Python 3.12 venv at `.venv`, PlatformIO in `~/.platformio`,
+  npm cache), the proposed version locks, the Apache proxy plan and the TLS root for the firmware.
+  Downloaded inputs (Monocypher 4.0.2, FreeTSA certs, TLS roots, license texts) are in `~/passport-setup/`.
+- `docs/research.md`: Tab 1 (idea scoring, business, competition, roast, sources). Every number on a slide
+  comes from there, from the spec or from our own measurements.
+- `hardware/GUIDE.md`: the hardware person's guide (parts, wiring, assembly, HT-01..HT-14).
+  `hardware/README.md`: measurement log (HT results, T90, calibration).
+- The spec's tree is `pasport/`, but this checkout is `/var/www/passport`. Code names keep the spec spelling:
+  `pasport_server`, `pasport_core`, `PASPORT1`, IndexedDB `pasport`.
+
+## Event rules
+- LiberHack: all code is written during the event. Before H+0 this repo holds documents only: no code,
+  no `vectors.json`, no lock files. The only commit before H+0 is the pre-event docs commit (2026-11-27);
+  the first code commit is S0.1 at H+0.
+- The repo is public on GitHub (boyanbgeorgiev/pasport). Never commit internal IPs, usernames, or details
+  of other sites on this host. Those stay in local server config.
+- Q-01 (may we use this spec and its precomputed vectors?) stays open until the opening. If the answer is no,
+  the vectors are computed on the spot with `make_vectors.py`.
+- Everything is written fresh at the event. Never read, copy or adapt code from other projects on this host.
+- Until the vhost proxies to uvicorn (docs/setup.md), Apache serves the repo root as passport.stampr.eu.
+  A local, gitignored `.htaccess` blocks everything except `index.html`. `secrets/`, `data/` and `.venv/`
+  must never be web-reachable. Apache here serves other sites too, so run `apache2ctl configtest`, then reload,
+  never restart.

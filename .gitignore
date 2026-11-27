@@ -1,0 +1,17 @@
+# secrets and data (SPEC §10.1)
+secrets/
+data/
+firmware/include/secrets.h
+.env
+
+# build and tool output
+.pio/
+node_modules/
+web/dist/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# host-only web guard for passport.stampr.eu (see CLAUDE.md, docs/decisions.md D-01)
+.htaccess
