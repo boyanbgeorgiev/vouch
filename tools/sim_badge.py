@@ -5,11 +5,14 @@
   python tools/sim_badge.py --station-id <hex16>                 secrets/sim_badge.key, forever
   python tools/sim_badge.py --kat --server <test server> --count 3
   PSP_MQTT_PASS=... python tools/sim_badge.py --mqtt wss://passport.stampr.eu/mqtt   the firmware path (spec/mqtt.md)
+  python tools/sim_badge.py --mic --server https://passport.stampr.eu                 G1 fallback: the laptop microphone
 
 The badge must be paired first (claim code from `provision.py device --sim`, then the wallet or POST /v1/relay/pair);
 until then the relay answers 409. With --station-id, linked_hash is SHA-256 of that station's newest packet if it
 is from the last 3 intervals (D-01), otherwise zeros.
-TODO: --mic (laptop microphone fallback of G1, needs sounddevice and A-07) is not written yet.
+--mic measures the laptop microphone with A-07 (tools/a07.py) instead of random values: provision the key with
+`provision.py device --sim --type badge --demo --uncalibrated --label laptop`; it needs `pip install sounddevice` and
+PortAudio (Fedora: `sudo dnf install portaudio`). No audio is stored or sent, and the values are not printed.
 """
 import argparse
 import hashlib
@@ -18,6 +21,7 @@ import struct
 
 import httpx
 
+import a07
 import simlib
 
 
@@ -35,7 +39,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     simlib.add_args(parser, "badge")
     parser.add_argument("--station-id", default="", help="16-hex device_id of the station to link to")
-    parser.add_argument("--laeq", type=float, default=94.0, help="mean LAeq in dB(A)")
+    parser.add_argument("--laeq", type=float, default=94.0, help="mean LAeq in dB(A) for the random values")
+    parser.add_argument("--mic", action="store_true", help="measure the laptop microphone (A-07) instead")
+    parser.add_argument("--mic-device", default=None, help="sounddevice input device name or index")
     args = parser.parse_args()
 
     seed = simlib.load_seed(args, "badge")
@@ -44,14 +50,22 @@ def main() -> int:
         cert = simlib.fetch_cert(client, device_id.hex(), "badge" if args.kat else "")
         interval = cert.interval_s
         link = simlib.MqttLink(args.mqtt, "relay/badges", device_id.hex(), 2) if args.mqtt else None
-        print(f"badge {device_id.hex()} interval {interval} s, sending to {args.mqtt or args.server}", flush=True)
+        mic = None
+        if args.mic:
+            device = int(args.mic_device) if args.mic_device and args.mic_device.isdigit() else args.mic_device
+            mic = a07.MicSource(interval, cert.cal_offset_cdb / 100.0, device)
+        print(f"badge {device_id.hex()} interval {interval} s, sending to {args.mqtt or args.server}"
+              + (" (microphone; the first interval is dropped)" if mic else ""), flush=True)
         sent = 0
         try:
             while True:
-                t = simlib.last_closed_interval(interval)
-                rng = random.Random(t)  # same interval, same values: a restart gives a duplicate, not E-09
-                laeq = round(args.laeq + rng.gauss(0, 1.5), 2)
-                vals = (laeq, round(laeq + 6 + rng.random() * 3, 2), float(interval), 0.0)
+                if mic:
+                    t, vals = mic.next_interval()
+                else:
+                    t = simlib.last_closed_interval(interval)
+                    rng = random.Random(t)  # same interval, same values: a restart gives a duplicate, not E-09
+                    laeq = round(args.laeq + rng.gauss(0, 1.5), 2)
+                    vals = (laeq, round(laeq + 6 + rng.random() * 3, 2), float(interval), 0.0)
                 body = simlib.packets.packet_body(simlib.packets.TYPE_BADGE, device_id, t // interval, t, vals,
                                                   linked_hash(client, args.station_id, t, interval))
                 p = simlib.packets.sign_packet(body, seed)
@@ -70,10 +84,13 @@ def main() -> int:
                 sent += 1
                 if args.tamper or (args.count and sent >= args.count):
                     return 0 if status == 200 else 1
-                simlib.wait_for_next_boundary(interval)
+                if not mic:
+                    simlib.wait_for_next_boundary(interval)
         finally:
             if link:
                 link.close()
+            if mic:
+                mic.close()
 
 
 if __name__ == "__main__":
