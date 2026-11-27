@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """pasport_server.main:app — one process for /v1/registry, /v1/site, /v1/relay and the web build (SPEC §8)."""
+import asyncio
+import contextlib
 import logging
 import time
 from typing import Optional
@@ -12,7 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
-from . import config, db
+from . import config, db, mqtt
+from .errors import STATUS_CODES, ApiError, error_response
 from .registry import router as registry_router
 from .relay import router as relay_router
 from .site import router as site_router
@@ -29,22 +32,7 @@ SECURITY_HEADERS = [
     (b"permissions-policy", b"camera=(self)"),
 ]
 
-STATUS_CODES = {400: "BAD_REQUEST", 401: "UNAUTHORIZED", 403: "FORBIDDEN", 404: "NOT_FOUND",
-                405: "METHOD_NOT_ALLOWED", 409: "CONFLICT", 410: "GONE", 413: "TOO_LARGE",
-                429: "RATE_LIMITED", 502: "UPSTREAM", 503: "UNAVAILABLE"}
-
 access_log = logging.getLogger("pasport.access")
-
-
-class ApiError(Exception):
-    """Raise from a route to answer {"error": {"code", "message"}} with this status."""
-
-    def __init__(self, status: int, code: str, message: str = ""):
-        self.status, self.code, self.message = status, code, message
-
-
-def error_response(status: int, code: str, message: str = "") -> JSONResponse:
-    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
 class AccessLog:
@@ -117,7 +105,19 @@ def create_app(settings: Optional[config.Settings] = None) -> FastAPI:
         access_log.setLevel(logging.INFO)
         access_log.propagate = False
 
-    app = FastAPI(title="Pasport", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None)
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        task = asyncio.create_task(mqtt.run(settings)) if settings.mqtt_password else None
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+    app = FastAPI(title="Pasport", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=lifespan)
     app.state.settings = settings
 
     @app.exception_handler(ApiError)

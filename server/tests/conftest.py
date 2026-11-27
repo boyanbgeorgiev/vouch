@@ -12,7 +12,10 @@ sys.path.insert(0, str(SERVER))
 
 # pasport_server.main builds its app at import time, so the environment is set before any test imports it
 TEST_DATA = Path(tempfile.mkdtemp(prefix="pasport-test-"))
+KAT = json.loads((SERVER.parent / "spec" / "vectors.json").read_text(encoding="utf-8"))
+os.environ.pop("PSP_MQTT_PASSWORD", None)  # the subscriber stays off in tests; mqtt.handle is tested directly
 os.environ.update({
+    "PSP_ROOT_PUB": KAT["keys"]["root_pub"],
     "PSP_ADMIN_TOKEN": "test-admin-token-" + "0" * 32,
     "PSP_DATA_DIR": str(TEST_DATA / "data"),
     "PSP_WEB_DIST": str(TEST_DATA / "no-web-dist"),

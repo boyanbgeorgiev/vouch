@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Badge simulator (S1.2): signs D-01 badge packets like the firmware and POSTs them to the relay.
+
+  python tools/sim_badge.py --station-id <hex16>                 secrets/sim_badge.key, forever
+  python tools/sim_badge.py --kat --server <test server> --count 3
+
+The badge must be paired first (claim code from `provision.py device --sim`, then the wallet or POST /v1/relay/pair);
+until then the relay answers 409. With --station-id, linked_hash is SHA-256 of that station's newest packet if it
+is from the last 3 intervals (D-01), otherwise zeros.
+TODO: --mic (laptop microphone fallback of G1, needs sounddevice and A-07) is not written yet.
+"""
+import argparse
+import hashlib
+import random
+import struct
+
+import httpx
+
+import simlib
+
+
+def linked_hash(client: httpx.Client, station_id: str, t: int, interval: int) -> bytes:
+    if not station_id:
+        return bytes(32)
+    r = client.get(f"/v1/site/stations/{station_id}/latest.bin")
+    if r.status_code != 200 or len(r.content) != 130 or r.content[1] != simlib.packets.TYPE_STATION:
+        return bytes(32)
+    station_time = struct.unpack_from("<I", r.content, 14)[0]
+    return hashlib.sha256(r.content).digest() if t - 3 * interval <= station_time <= t else bytes(32)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    simlib.add_args(parser, "badge")
+    parser.add_argument("--station-id", default="", help="16-hex device_id of the station to link to")
+    parser.add_argument("--laeq", type=float, default=94.0, help="mean LAeq in dB(A)")
+    args = parser.parse_args()
+
+    seed = simlib.load_seed(args, "badge")
+    device_id = simlib.ed25519.public_key(seed)[:8]
+    with httpx.Client(base_url=args.server, timeout=10) as client:
+        cert = simlib.fetch_cert(client, device_id.hex())
+        interval = cert.interval_s
+        print(f"badge {device_id.hex()} interval {interval} s, sending to {args.server}", flush=True)
+        sent = 0
+        while True:
+            t = simlib.last_closed_interval(interval)
+            rng = random.Random(t)  # same interval, same values: a restart gives a duplicate, not E-09
+            laeq = round(args.laeq + rng.gauss(0, 1.5), 2)
+            vals = (laeq, round(laeq + 6 + rng.random() * 3, 2), float(interval), 0.0)
+            body = simlib.packets.packet_body(simlib.packets.TYPE_BADGE, device_id, t // interval, t, vals,
+                                              linked_hash(client, args.station_id, t, interval))
+            p = simlib.packets.sign_packet(body, seed)
+            batch = p + simlib.tampered(p) if args.tamper else p
+            r = client.post(f"/v1/relay/badges/{device_id.hex()}/packets", content=batch, headers=simlib.OCTET)
+            simlib.report(f"t={t} counter={t // interval}" + (" (+ tampered copy)" if args.tamper else ""), r)
+            if r.status_code == 409:
+                print("the badge is not paired yet: pair it in the wallet (claim code) first", flush=True)
+            sent += 1
+            if args.tamper or (args.count and sent >= args.count):
+                return 0 if r.status_code == 200 else 1
+            simlib.wait_for_next_boundary(interval)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(0)
