@@ -67,6 +67,7 @@ void net_start();                // the state machine task on core 0: WIFI → T
 bool net_wifi_up();
 bool net_link_up();              // MQTT connected and subscribed (or HTTPS mode with Wi-Fi)
 uint32_t net_sent_records();     // records the server has answered for (for the badge LED blink)
+int net_get_bin(const String &path, uint8_t *out, size_t len);  // HTTPS GET of exactly len bytes: HTTP status, -1, or -2 for another length
 
 // ---- device hooks -------------------------------------------------------------------------------------
 void device_setup();                                       // pins, sensors, device tasks

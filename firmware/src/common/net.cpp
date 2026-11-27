@@ -64,17 +64,25 @@ static void time_track() {
 
 // ---- HTTPS (§7.6) ---------------------------------------------------------------------------------------
 
-static int http_request(const String &path, const uint8_t *body, size_t len, String *response) {
+static bool http_begin(HTTPClient &http, WiFiClientSecure &secure, WiFiClient &plain, const String &path) {
     String url = server_url() + path;
     bool tls = url.startsWith("https://");
-    WiFiClientSecure secure;
-    WiFiClient plain;
-    if (tls) secure.setCACert(ISRG_ROOT_X1_PEM);
-    HTTPClient http;
+    if (tls) {
+        secure.setCACert(ISRG_ROOT_X1_PEM);
+        secure.setHandshakeTimeout(10);  // seconds; the default 120 s would outlast the 30-s task watchdog
+    }
     http.setConnectTimeout(5000);
     http.setTimeout(5000);
-    if (!(tls ? http.begin(secure, url) : http.begin(plain, url))) return -1;
+    if (!(tls ? http.begin(secure, url) : http.begin(plain, url))) return false;
     http.addHeader("X-Pasport-Fw", FW_VERSION);
+    return true;
+}
+
+static int http_request(const String &path, const uint8_t *body, size_t len, String *response) {
+    WiFiClientSecure secure;
+    WiFiClient plain;
+    HTTPClient http;
+    if (!http_begin(http, secure, plain, path)) return -1;
     int code;
     if (body) {
         http.addHeader("Content-Type", "application/octet-stream");
@@ -83,6 +91,17 @@ static int http_request(const String &path, const uint8_t *body, size_t len, Str
         code = http.GET();
     }
     if (response && code > 0) *response = http.getString();
+    http.end();
+    return code;
+}
+
+int net_get_bin(const String &path, uint8_t *out, size_t len) {
+    WiFiClientSecure secure;
+    WiFiClient plain;
+    HTTPClient http;
+    if (!http_begin(http, secure, plain, path)) return -1;
+    int code = http.GET();
+    if (code == 200 && (http.getSize() != (int)len || http.getStreamPtr()->readBytes(out, len) != len)) code = -2;
     http.end();
     return code;
 }

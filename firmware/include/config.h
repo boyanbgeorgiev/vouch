@@ -18,8 +18,8 @@
 // Transport for packets (spec/mqtt.md §5): 1 = MQTT over WSS, 0 = HTTPS POST (the fallback; one line).
 #define PSP_USE_MQTT 1
 
-// Badge: the station whose latest packet is linked (F-08, SHOULD; not implemented in v0.1). Filled in after the
-// station is provisioned.
+// Badge: the station whose latest packet is linked (F-08). Empty = no link (linked_hash is zeros). After the station
+// is provisioned, SETSTATION <device_id> over the serial port sets it in NVS (`station`) without a rebuild.
 #define STATION_ID ""
 
 // ---- pins: DOIT ESP32 DevKit V1 (SPEC §3.2, §3.3). They do not apply to the Arduino Nano ESP32. ----------

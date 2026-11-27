@@ -2,12 +2,14 @@
 // The badge (SPEC §3.3, §6.7, §7.3, F-06, F-07): INMP441 over I2S at 48 kHz, A-07 in audio_task, one signed
 // type-2 packet per interval. Audio lives only in the DMA buffers and the 1024-sample read buffer, which is
 // overwritten on every read: nothing is recorded, stored or sent except the four A-07 numbers.
-// Not in v0.1: link_task (F-08, linked_hash stays zero) and the sealed envelope (F-09).
+// link_task (F-08) keeps the newest packet of the station set with SETSTATION; packet_task links to it (D-01).
+// Not in v0.1: the sealed envelope (F-09).
 #include <driver/i2s.h>
 #include <esp_task_wdt.h>
 #include <math.h>
 
 #include "app.h"
+#include "psp_link.h"
 #include "psp_noise.h"
 
 #define I2S_PORT I2S_NUM_0
@@ -22,6 +24,11 @@ struct Closed {
 static psp_noise s_meter;
 static QueueHandle_t s_closed;
 static volatile bool s_rawdb = false, s_mic_err = false;
+
+// F-08: the newest station packet, written by link_task (core 0) and read by packet_task (core 1)
+static portMUX_TYPE s_link_mux = portMUX_INITIALIZER_UNLOCKED;
+static uint8_t s_link[PSP_PACKET_LEN];
+static bool s_link_have = false;
 
 // ---- tasks ----------------------------------------------------------------------------------------------
 
@@ -121,12 +128,51 @@ static void packet_task(void *) {
         f.values[1] = v.lafmax;
         f.values[2] = v.valid_s;
         f.values[3] = v.sat_frac;
-        // linked_hash: zeros until link_task (F-08)
+        uint8_t link[PSP_PACKET_LEN];
+        portENTER_CRITICAL(&s_link_mux);
+        bool have = s_link_have;
+        if (have) memcpy(link, s_link, sizeof link);
+        portEXIT_CRITICAL(&s_link_mux);
+        bool linked = psp_link_hash(have ? link : nullptr, f.time, interval, f.linked_hash);  // zeros if none (D-01)
         uint8_t p[PSP_PACKET_LEN];
         if (!sign_packet(f, p)) continue;
         q_push(p);
         // badge values are never logged (AGENTS.md rule 3)
-        LOGI("packet", "t=%lu signed (%u queued)", (unsigned long)f.time, (unsigned)q_count());
+        LOGI("packet", "t=%lu signed, %s (%u queued)", (unsigned long)f.time, linked ? "linked" : "no station link",
+             (unsigned)q_count());
+    }
+}
+
+// F-08 (§7.3): GET latest.bin of the station once per interval; checks length and type and keeps the packet.
+// No station set, no answer or a stale packet only means zeros in linked_hash (W-04 in the check).
+static void link_task(void *) {
+    esp_task_wdt_add(nullptr);
+    int last_code = 0;  // the first answer is always logged
+    for (;;) {
+        esp_task_wdt_reset();
+        String station = store_get_str("station", STATION_ID);
+        if (station.length() == 2 * PSP_DEVICE_ID_LEN && g_state == ST_RUN) {
+            uint8_t p[PSP_PACKET_LEN];
+            psp_packet_fields f;
+            int code = net_get_bin("/v1/site/stations/" + station + "/latest.bin", p, sizeof p);
+            if (code == 200 && (psp_packet_parse(p, &f) != PSP_OK || f.type != PSP_TYPE_STATION)) code = -3;
+            if (code == 200) {
+                portENTER_CRITICAL(&s_link_mux);
+                memcpy(s_link, p, sizeof p);
+                s_link_have = true;
+                portEXIT_CRITICAL(&s_link_mux);
+            }
+            if (code != last_code) {  // log changes only: 404 = the station has sent nothing yet
+                if (code == 200) LOGI("link", "station %s: latest packet received", station.c_str());
+                else LOGW("link", "station %s: GET latest.bin failed (%d)", station.c_str(), code);
+                last_code = code;
+            }
+        }
+        uint32_t wait_s = g_id.has_cert ? g_id.cf.interval_s : 10;
+        for (uint32_t i = 0; i < wait_s * 10; i++) {
+            esp_task_wdt_reset();
+            vTaskDelay(pdMS_TO_TICKS(100));
+        }
     }
 }
 
@@ -157,6 +203,19 @@ bool device_command(const String &cmd, const String &args) {
             LOGW("store", "calibration changed: SETCERT with a new certificate needed");
         }
         serial_reply("OK cal=%ld", cdb);
+        return true;
+    }
+    if (cmd == "SETSTATION") {  // F-08: the station to link to; without an argument the link is cleared
+        bool ok = args.isEmpty() || args.length() == 2 * PSP_DEVICE_ID_LEN;
+        for (size_t i = 0; ok && i < args.length(); i++) ok = isxdigit((unsigned char)args[i]);
+        if (!ok) {
+            serial_reply("ERR usage: SETSTATION <station device_id, 16 hex>");
+            return true;
+        }
+        String id = args;
+        id.toLowerCase();
+        store_set_str("station", id.c_str());
+        serial_reply("OK station=%s", id.isEmpty() ? "none" : id.c_str());
         return true;
     }
     if (cmd == "RAWDB") {
@@ -200,4 +259,5 @@ void device_setup() {
     s_closed = xQueueCreate(4, sizeof(Closed));
     xTaskCreatePinnedToCore(audio_task, "audio", 4096, nullptr, 5, nullptr, 1);
     xTaskCreatePinnedToCore(packet_task, "packet", 6144, nullptr, 3, nullptr, 1);
+    xTaskCreatePinnedToCore(link_task, "link", 8192, nullptr, 1, nullptr, 0);
 }

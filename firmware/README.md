@@ -9,7 +9,7 @@ cd ~/pasport && git pull
 cp firmware/include/secrets.h.example firmware/include/secrets.h
 # попълни WIFI_SSID, WIFI_PASS (хотспота) и PSP_MQTT_PASS (от Боян). Файлът е в .gitignore.
 cd firmware
-pio test -e native          # 24 от 24: криптографията, WBGT, шумът, броячът
+pio test -e native          # 26 от 26: криптографията, WBGT, шумът, броячът, linked_hash
 ```
 
 Без `secrets.h` билдът минава с предупреждение, но MQTT отговаря `Not authorized`.
@@ -68,6 +68,14 @@ pio device monitor -b 115200 --port /dev/ttyUSB1
 PSP_ADMIN_TOKEN=... .venv/bin/python tools/provision.py device --port /dev/ttyUSB1 --type badge --demo --uncalibrated
 ```
 
+Свържи значката със станцията (F-08). `device_id` на станцията е в `INFO` на станцията и в името на стикера ѝ:
+
+```text
+SETSTATION <device_id на станцията, 16 hex>
+```
+
+Отговорът е `OK station=…`. Без аргумент връзката се маха. След това всеки пакет в лога казва `linked`, а ако станцията не праща или е далеч назад във времето, `no station link` (тогава `linked_hash` е нули и проверката дава W-04). 404 в `link: … GET latest.bin failed` значи, че станцията още няма пакети на сървъра.
+
 Докато значката не е сдвоена в портфейла, потвържденията са `answered 409` и пакетите чакат в опашката. Това е нормално. След сдвояване с кода от стикера опашката се изпразва. **Това е V2.2.**
 
 ## Индикация (SPEC §3.8)
@@ -93,5 +101,5 @@ PSP_ADMIN_TOKEN=... .venv/bin/python tools/provision.py device --port /dev/ttyUS
 ## Какво не е проверено и какво липсва
 
 - Нищо от това не е пускано на ESP32. Рисковете: каналът на I2S, TLS паметта при MQTT по WSS и времето на SNTP през хотспота.
-- Не са направени (SHOULD): F-05 (опашката на флаша), F-08 (`link_task`, затова `linked_hash` е нули) и F-09 (запечатан плик).
+- Не са направени (SHOULD): F-05 (опашката на флаша) и F-09 (запечатан плик). F-08 (`link_task` и `SETSTATION`) е направено.
 - `off_tg`, `off_tnwb` (A-06 за термометрите) и `i2s_ch` се четат от NVS, но в §5.2 няма команда, с която да се запишат.

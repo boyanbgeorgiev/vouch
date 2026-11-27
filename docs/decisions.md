@@ -119,7 +119,8 @@ V0.5 минава, ако има отговор на Q-01 и Q-02 или час,
 
 - Готово и качено: `src/common`, `src/station`, `src/badge`, `include/config.h`, `lib/pasport_core` wbgt/noise/counter, `tools/gen_aweight.py`, `tools/calibrate.py` (da149ad, be2b008, de94a2e). Двата билда минават, `pio test -e native` е 24 от 24, тестовете за платките се компилират.
 - Още не е пускано на платка. Как се пуска и какво трябва да се види: `firmware/README.md`.
-- Не са направени (SHOULD): F-05 (опашката в LittleFS), F-08 (`link_task`), F-09 (запечатан плик).
+- Не са направени (SHOULD): F-05 (опашката в LittleFS), F-09 (запечатан плик).
+- **2026-11-27 ~23:20, F-08 е направено:** `link_task` на значката тегли `latest.bin` на станцията веднъж на интервал, а `psp_link_hash` (`lib/pasport_core`, тестван с KAT B1 → P1) избира хеша по D-01. Станцията се задава с новата серийна команда `SETSTATION` (§5.2), без нов билд. Не е пускано на платка.
 - Отклонения: MQTT адресът се извежда от `url` в NVS (`https://h` → `wss://h/mqtt`), за да го сменя `SETURL`. Отместванията `off_tg`, `off_tnwb` и `i2s_ch` се четат от NVS, но §5.2 няма команда за тях (TODO(SPEC)).
 - Поправка в `provision.py` (fe82e82): `--uncalibrated` вече дава `cal_offset_cdb` 12000 по §6.6, а не 0. Значка, провизирана с `--uncalibrated` преди тази поправка, се провизира отново.
 

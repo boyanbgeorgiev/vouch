@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // T-01 (native) and T-02 (ESP32): the crypto core against spec/vectors.json (via kat_vectors.h).
-// Also the C half of T-07 (D-06 KAT) and SHA-256 around block boundaries.
+// Also the C half of T-07 (D-06 KAT), SHA-256 around block boundaries and the F-08 linked_hash window.
 #include <string.h>
 #include <unity.h>
 
 #include "kat_vectors.h"
 #include "pasport_core.h"
+#include "psp_link.h"
 
 void setUp(void) {}
 void tearDown(void) {}
@@ -136,6 +137,36 @@ static void test_seal_b1(void) {
     TEST_ASSERT_EQUAL_HEX8_ARRAY(KAT_D06_ENVELOPE, envelope, PSP_ENVELOPE_LEN);
 }
 
+// F-08: B1 is linked to P1 (same interval), so the link of P1 for B1's time is B1's linked_hash.
+static void test_link_b1_to_p1(void) {
+    psp_packet_fields b1;
+    uint8_t out[PSP_HASH_LEN];
+    TEST_ASSERT_EQUAL(PSP_OK, psp_packet_parse(KAT_B1, &b1));
+    TEST_ASSERT_EQUAL(1, psp_link_hash(KAT_P1, b1.time, 10, out));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(b1.linked_hash, out, PSP_HASH_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(KAT_SHA256_P1, out, PSP_HASH_LEN);
+}
+
+// The window [t − 3 · interval_s, t]; anything else is 32 zero bytes.
+static void test_link_window(void) {
+    const uint32_t t = 1795860000;
+    const uint8_t zeros[PSP_HASH_LEN] = {0};
+    uint8_t station[PSP_PACKET_LEN], out[PSP_HASH_LEN];
+    psp_packet_fields f = fields(PSP_TYPE_STATION, KAT_STATION_PUB, 7, t, 30.0f, 25.0f, 28.0f, 50.0f);
+    psp_packet_build(&f, station);
+    TEST_ASSERT_EQUAL(1, psp_link_hash(station, t, 10, out));       // same interval
+    TEST_ASSERT_EQUAL(1, psp_link_hash(station, t + 30, 10, out));  // 3 intervals later: still linked
+    TEST_ASSERT_EQUAL(0, psp_link_hash(station, t + 40, 10, out));  // too old
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(zeros, out, PSP_HASH_LEN);
+    TEST_ASSERT_EQUAL(1, psp_link_hash(station, t + 180, 60, out)); // real mode, 3 × 60 s
+    TEST_ASSERT_EQUAL(0, psp_link_hash(station, t - 10, 10, out));  // newer than the badge interval
+    TEST_ASSERT_EQUAL(0, psp_link_hash(KAT_B1, t, 10, out));        // a badge packet is not a station packet
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(zeros, out, PSP_HASH_LEN);
+    TEST_ASSERT_EQUAL(0, psp_link_hash(NULL, t, 10, out));
+    station[0] = 2;                                                 // wrong version
+    TEST_ASSERT_EQUAL(0, psp_link_hash(station, t, 10, out));
+}
+
 static int run_all(void) {
     UNITY_BEGIN();
     RUN_TEST(test_keys_from_seed);
@@ -148,6 +179,8 @@ static int run_all(void) {
     RUN_TEST(test_certs);
     RUN_TEST(test_setcert_checks);
     RUN_TEST(test_seal_b1);
+    RUN_TEST(test_link_b1_to_p1);
+    RUN_TEST(test_link_window);
     return UNITY_END();
 }
 
