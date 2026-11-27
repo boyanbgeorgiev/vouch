@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// tools/e2e.sh: the demo of SPEC §13.2 in a headless browser against the throwaway backend. Run through e2e.sh,
+// which sets BASE, ST, BG, ADMIN, SHOTS and E2E_PW (where playwright-core is installed).
+import { createRequire } from "node:module";
+const require = createRequire(`${process.env.E2E_PW}/node_modules/`);
+const { chromium } = require("playwright-core");
+
+const { BASE, ST, BG, ADMIN, SHOTS } = process.env;
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push(ok);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  " + detail : ""}`);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const browser = await chromium.launch();
+const phone = await browser.newContext({ locale: "bg-BG", viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
+const errors = [];
+const watch = (page, name) => {
+  page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
+  page.on("console", (m) => m.type() === "error" && errors.push(`${name} console: ${m.text().slice(0, 200)}`));
+};
+
+try {
+  // ---- board with live data
+  const boardCtx = await browser.newContext({ locale: "bg-BG", viewport: { width: 1280, height: 720 } });
+  const board = await boardCtx.newPage();
+  watch(board, "board");
+  await board.goto(`${BASE}/board`);
+  await board.waitForSelector(".wbgt-value", { timeout: 40000 });
+  await sleep(1500);
+  const wbgtText = await board.textContent(".wbgt-value");
+  const teams = await board.$$eval(".team", (els) => els.map((e) => e.textContent));
+  check("board shows WBGT and the three demo teams", /\d\d,\d/.test(wbgtText) && teams.length === 3, `${wbgtText} | ${teams.length} teams`);
+  check("board: every team has an icon and a word", teams.every((t) => /[✓!✕■—]/.test(t)), teams.map((t) => t.slice(0, 60)).join(" || "));
+  await board.screenshot({ path: `${SHOTS}/1-board.png` });
+
+  // ---- wallet: onboarding, pairing
+  const w = await phone.newPage();
+  watch(w, "wallet");
+  await w.goto(`${BASE}/wallet`);
+  await w.waitForSelector("text=Сдвои значка");
+  await w.screenshot({ path: `${SHOTS}/2-onboarding.png` });
+  await w.click("text=Сдвои значка");
+  await w.fill('input[placeholder="ab7576fc3cbd3688"]', BG);
+  await w.fill('input[placeholder="XXXX-XXXX-XXXX"]', "abcd-efgh-jkmn");
+  await w.click('form button[type="submit"]');
+  await w.waitForSelector("text=Начало на смяна", { timeout: 15000 });
+  check("wallet pairs with the sticker code", true);
+
+  // ---- start shift
+  await w.click("text=Начало на смяна");
+  await w.waitForSelector(".btn-block");
+  await w.click(".btn-block");
+  await w.selectOption("select >> nth=0", "heavy");
+  await w.check('input[type="checkbox"]');
+  await w.click('form button[type="submit"]');
+  await w.waitForSelector("text=Край на смяната", { timeout: 15000 });
+  const started = Date.now();
+  await w.waitForFunction(() => /\d+ %/.test(document.querySelector(".dose-value")?.textContent ?? ""), null, { timeout: 60000 });
+  const dose1 = await w.textContent(".dose-value");
+  await sleep(22000);
+  const dose2 = await w.textContent(".dose-value");
+  check("dose grows while the shift runs (AC-02)", parseInt(dose2) > parseInt(dose1), `${dose1} -> ${dose2}`);
+  const heat = await w.textContent(".heat-row");
+  check("heat card shows WBGT and a status with an icon", /\d\d,\d °C/.test(heat) && /[✓!✕■]/.test(heat), heat);
+  await w.screenshot({ path: `${SHOTS}/3-today.png`, fullPage: true });
+
+  // ---- end shift, wait for the seal (t_end is the minute boundary; closing waits 2 intervals after it)
+  const wait = 61000 - (Date.now() - started);
+  if (wait > 0) await sleep(wait);
+  await w.click("text=Край на смяната");
+  await w.click("nav.tabs >> text=Паспорт");
+  await w.waitForSelector("text=/Печат ✓|Без печат/", { timeout: 120000 });
+  const rowText = await w.textContent(".dayrow");
+  check("day is sealed with an RFC 3161 token", /Печат ✓ FreeTSA|Печат ✓ DigiCert/.test(rowText), rowText.slice(0, 120));
+  await w.click(".dayrow-head");
+  await w.waitForSelector(".day-details .day", { timeout: 30000 });
+  const own = await w.textContent(".day-details .day");
+  check("wallet's own check of the day is green", /ПОТВЪРДЕН/.test(own) && !/НЕВАЛИДЕН/.test(own), own.slice(0, 90));
+  await w.screenshot({ path: `${SHOTS}/4-passport.png`, fullPage: true });
+
+  // ---- share
+  await w.click("nav.tabs >> text=Сподели");
+  await w.check('label.check input[type="checkbox"]');
+  await w.selectOption("select >> nth=1", "1");
+  await w.click("text=Направи QR за лекаря");
+  await w.waitForSelector(".qr-full img", { timeout: 20000 });
+  await w.screenshot({ path: `${SHOTS}/5-qr.png` });
+  const url = await w.evaluate(
+    () => new Promise((res) => {
+      const r = indexedDB.open("pasport");
+      r.onsuccess = () => {
+        const g = r.result.transaction("shares").objectStore("shares").getAll();
+        g.onsuccess = () => res(g.result[0].url);
+      };
+    }),
+  );
+  check("share link has the form /v#s=…&k=… and is short", /\/v#s=[\w-]{22}&k=[\w-]{43}$/.test(url) && url.length < 140, `${url.length} chars`);
+
+  await w.click("text=Затвори");
+
+  // ---- the doctor's phone: another browser context, nothing shared with the wallet
+  const doctorCtx = await browser.newContext({ locale: "bg-BG", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const d = await doctorCtx.newPage();
+  watch(d, "verify");
+  const t0 = Date.now();
+  await d.goto(url);
+  await d.waitForSelector(".day", { timeout: 30000 });
+  const took = Date.now() - t0;
+  const dayText = await d.textContent(".day");
+  check("doctor sees a green day (AC-04)", /ПОТВЪРДЕН/.test(dayText) && !/С БЕЛЕЖКИ|НЕВАЛИДЕН/.test(dayText), dayText.slice(0, 160));
+  check("verification within 5 s (V3.2)", took < 5000, `${took} ms`);
+  check("real genTime and the TSA name are shown", /Печат: \d{1,2}\.\d{2}\.\d{2,4}.*UTC.*(FreeTSA|DigiCert)/.test(dayText));
+  const pageText = await d.textContent("body");
+  check("DEMO banner, I-01 and the root fingerprint are visible", /ДЕМО: 1 минута = 1 час/.test(pageText) && /Мястото е декларирано/.test(pageText) && /[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}/.test(pageText));
+  check("the key is removed from the address bar", !d.url().includes("#"), d.url());
+  check("no W-10: the token was verified in the browser (F-28)", !/W-10/.test(pageText));
+  await d.screenshot({ path: `${SHOTS}/6-verify-green.png`, fullPage: true });
+
+  // ---- tamper (F-29)
+  await d.click("text=Демо: подправи запис");
+  await d.click("text=Подправи и провери");
+  await d.waitForSelector(".day-red", { timeout: 20000 });
+  const red = await d.textContent(".day-red");
+  check("tampering turns the day red with E-05 and E-06 (AC-05)", /НЕВАЛИДЕН/.test(red) && /E-05/.test(red) && /E-06/.test(red) && /Записът е променен след измерването/.test(red));
+  await d.screenshot({ path: `${SHOTS}/7-verify-red.png`, fullPage: true });
+  await d.click("text=Върни истинския запис");
+  await d.waitForSelector(".day-green", { timeout: 20000 });
+  check("restoring the real record is green again", true);
+
+  // ---- bankruptcy
+  const s = await boardCtx.newPage();
+  watch(s, "site");
+  await s.goto(`${BASE}/site`);
+  await s.fill('input[type="password"]', ADMIN);
+  await s.click("text=Използвай");
+  await s.waitForSelector("table tbody tr");
+  const stationRow = await s.textContent("table tbody tr");
+  check("site view lists the station with its record count", stationRow.includes(ST) && /\d+/.test(stationRow), stationRow.slice(0, 90));
+  await s.screenshot({ path: `${SHOTS}/8-site.png`, fullPage: true });
+  await s.fill(".card-danger input", "FALIT");
+  await s.click(".card-danger button");
+  await s.waitForSelector("text=Базата на фирмата е изтрита");
+  await board.waitForSelector("text=обектът няма станции", { timeout: 15000 });
+  const grey = await board.textContent(".board-nodata");
+  check("after bankruptcy the board is grey: no stations (AC-03)", /НЯМА ДАННИ — обектът няма станции/.test(grey), grey);
+  await board.screenshot({ path: `${SHOTS}/9-board-grey.png` });
+
+  // the wallet and the doctor's page still work
+  await w.click("nav.tabs >> text=Паспорт");
+  check("wallet still shows the sealed day after the bankruptcy", /Печат ✓/.test(await w.textContent(".dayrow")));
+  const d2 = await doctorCtx.newPage();
+  await d2.goto(url);
+  await d2.waitForSelector(".day", { timeout: 30000 });
+  check("the doctor's link still verifies after the bankruptcy", /ПОТВЪРДЕН/.test(await d2.textContent(".day")));
+
+  // offline: the wallet opens from the service worker and shows the saved day (F-24)
+  await sleep(1500);
+  await phone.setOffline(true);
+  await w.reload();
+  await w.waitForSelector("nav.tabs", { timeout: 15000 });
+  await w.click("nav.tabs >> text=Паспорт");
+  check("offline: the wallet opens and shows the saved day (F-24)", /Печат ✓/.test(await w.textContent(".dayrow")));
+  await w.screenshot({ path: `${SHOTS}/10-offline.png`, fullPage: true });
+} catch (e) {
+  check("flow completed", false, String(e).slice(0, 400));
+  for (const p of browser.contexts().flatMap((c) => c.pages())) await p.screenshot({ path: `${SHOTS}/fail-${Math.random().toString(36).slice(2, 6)}.png`, fullPage: true }).catch(() => {});
+}
+await browser.close();
+if (errors.length) console.log("page errors:\n" + [...new Set(errors)].slice(0, 12).join("\n"));
+console.log(`\n${results.filter(Boolean).length}/${results.length} checks passed`);
+process.exit(results.every(Boolean) ? 0 : 1);
