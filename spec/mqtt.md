@@ -118,7 +118,7 @@ pasport/v1/<услуга>/<колекция>/<device_id>/<канал>[/<batch>]
 
 ## 6. Брокерът и сървърът (Боян и Claude)
 
-- Mosquitto слуша само на `127.0.0.1`: TCP 1883 за бекенда и WebSocket 9001 зад пътя `/mqtt` във vhost-а. Без анонимен достъп. `max_packet_size 8192`.
+- Mosquitto слуша само на `127.0.0.1`: TCP 1883 за бекенда и WebSocket 9001 зад пътя `/mqtt` във vhost-а. Без анонимен достъп. Съдържанието е до 8192 B (`message_size_limit 8192`; `max_packet_size` не сработи в 2.0.11).
 - ACL файлът:
 
 ```text
