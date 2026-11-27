@@ -20,6 +20,7 @@ function Home() {
         <h1>{t("app.title")}</h1>
         <LangSwitch />
       </header>
+      <main>
       <p className="lead">{t("home.lead")}</p>
       <nav className="home-links">
         {(["wallet", "board", "site"] as const).map((r) => (
@@ -30,6 +31,7 @@ function Home() {
         ))}
       </nav>
       <Disclaimer />
+      </main>
     </div>
   );
 }

@@ -141,3 +141,21 @@ describe("K-03 Merkle tree (RFC 6962)", () => {
     expect(bytesToHex(mth(dayOrder([B1, P1, P2, B1])))).toBe(V.merkle.mth_P1_P2_B1);
   });
 });
+
+describe("T-05: inclusion proofs for every tree size 1…64", () => {
+  // (A wrong tree size alone may still verify when the path has the same shape: RFC 9162 binds the leaf to the
+  // root, and K-06 checks the leaf count of a whole day separately.)
+  it("every proof is valid, and fails for another leaf, another index or another root", () => {
+    for (let n = 1; n <= 64; n++) {
+      const leaves = Array.from({ length: n }, (_, i) => Uint8Array.of(i, n, 0xa5));
+      const root = mth(leaves);
+      for (let m = 0; m < n; m++) {
+        const proof = path(m, leaves);
+        expect(verifyInclusion(m, n, leaves[m]!, proof, root), `n=${n} m=${m}`).toBe(true);
+        expect(verifyInclusion(m, n, Uint8Array.of(m, n, 0x5a), proof, root)).toBe(false);
+        if (n > 1) expect(verifyInclusion((m + 1) % n, n, leaves[m]!, proof, root)).toBe(false);
+      }
+      expect(verifyInclusion(0, n, leaves[0]!, path(0, leaves), mth([...leaves, Uint8Array.of(0xff)]))).toBe(false);
+    }
+  });
+});

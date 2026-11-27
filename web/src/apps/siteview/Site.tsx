@@ -50,6 +50,7 @@ export default function Site() {
         </div>
         <LangSwitch />
       </header>
+      <main>
       {status?.demo ? <Banner tone="demo">{t("code.W-01")}</Banner> : null}
       {message ? <Banner tone={message.tone}>{message.text}</Banner> : null}
       {gone ? <Banner tone="error">{t("site.bankrupt.done")}</Banner> : null}
@@ -102,6 +103,7 @@ export default function Site() {
           {t("site.bankrupt.button")}
         </button>
       </Card>
+      </main>
     </div>
   );
 }

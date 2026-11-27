@@ -73,7 +73,7 @@ export function Settings() {
           <button type="button" className="btn" disabled={password.length < 8} onClick={() => void doExport()}>{t("settings.backup.export")}</button>
           <button type="button" className="btn" disabled={password.length < 8} onClick={() => file.current?.click()}>{t("settings.backup.import")}</button>
         </div>
-        <input ref={file} type="file" accept=".pbk,application/octet-stream" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void doImport(f); e.target.value = ""; }} />
+        <input ref={file} type="file" accept=".pbk,application/octet-stream" hidden tabIndex={-1} aria-label={t("settings.backup.import")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void doImport(f); e.target.value = ""; }} />
       </Card>
       <Card title={t("settings.badge")}>
         <p>{t("settings.badge.id")} <span className="mono">{today.badgeId}</span></p>

@@ -97,7 +97,7 @@ export default function Verify() {
         </div>
         <LangSwitch />
       </header>
-
+      <main>
       {result?.demo ? <Banner tone="demo">{t("code.W-01")}</Banner> : null}
       {tampered ? <Banner tone="warn">{t("verify.tamper.active")}</Banner> : null}
 
@@ -131,6 +131,7 @@ export default function Verify() {
       {allDemo && json && original ? <TamperPanel json={original} current={json} result={result!} onChange={setJson} /> : null}
 
       <Disclaimer />
+      </main>
     </div>
   );
 }
