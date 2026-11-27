@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 const require = createRequire(`${process.env.E2E_PW}/node_modules/`);
 const { chromium } = require("playwright-core");
 
-const { BASE, ST, BG, ADMIN, SHOTS } = process.env;
+const { BASE, ST, BG, ADMIN, SHOTS, HOLDER_CARD, HOLDER_NAME } = process.env;
 const results = [];
 const check = (name, ok, detail = "") => {
   results.push(ok);
@@ -71,13 +71,22 @@ try {
   if (wait > 0) await sleep(wait);
   await w.click("text=Край на смяната");
   await w.click("nav.tabs >> text=Паспорт");
+
+  // ---- holder card from the union (SPEC v1.1): pasted here, scanned on a real phone
+  await w.waitForSelector("text=/още не е удостоверена/");
+  check("wallet asks for the holder card", true);
+  await w.fill('input[placeholder="PSPH1.…"]', HOLDER_CARD);
+  await w.click("text=Запази");
+  await w.waitForSelector("text=/удостоверена на твое име: ДЕМО РАБОТНИК/", { timeout: 10000 });
+  check("the holder card is checked and kept on the phone", true);
   await w.waitForSelector("text=/Печат ✓|Без печат/", { timeout: 120000 });
   const rowText = await w.textContent(".dayrow");
   check("day is sealed with an RFC 3161 token", /Печат ✓ FreeTSA|Печат ✓ DigiCert/.test(rowText), rowText.slice(0, 120));
   await w.click(".dayrow-head");
   await w.waitForSelector(".day-details .day", { timeout: 30000 });
   const own = await w.textContent(".day-details .day");
-  check("wallet's own check of the day is green", /ПОТВЪРДЕН/.test(own) && !/НЕВАЛИДЕН/.test(own), own.slice(0, 90));
+  check("wallet's own check of the day is green", /ПОТВЪРДЕН/.test(own) && !/С БЕЛЕЖКИ|НЕВАЛИДЕН/.test(own), own.slice(0, 90));
+  check("wallet's own check names the holder", /Носител: ДЕМО РАБОТНИК, удостоверен от SYNDDEMO/.test(own), own.slice(0, 200));
   await w.screenshot({ path: `${SHOTS}/4-passport.png`, fullPage: true });
 
   // ---- share
@@ -108,9 +117,27 @@ try {
   await d.goto(url);
   await d.waitForSelector(".day", { timeout: 30000 });
   const took = Date.now() - t0;
+  const before = await d.textContent(".day");
+  check("verification within 5 s (V3.2)", took < 5000, `${took} ms`);
+  check("before the names are typed the day is yellow with W-16 (SPEC v1.1)", /С БЕЛЕЖКИ/.test(before) && /W-16/.test(before), before.slice(0, 160));
+  const shared = await d.evaluate(() => document.body.textContent);
+  check("the doctor sees no name before it is typed", !/ДЕМО РАБОТНИК|Демо Работник/.test(shared));
+  await d.screenshot({ path: `${SHOTS}/6a-verify-holder.png`, fullPage: true });
+
+  // a colleague's name does not fit
+  await d.fill(".holder-check input", "Петър Иванов");
+  await d.click(".holder-check button");
+  await d.waitForSelector("text=/Имената не съвпадат/", { timeout: 5000 });
+  check("another person's name does not fit: still yellow", /С БЕЛЕЖКИ/.test(await d.textContent(".day")));
+  await d.screenshot({ path: `${SHOTS}/6b-verify-wrong-name.png`, fullPage: true });
+
+  // the names from the identity card, typed in any case and spacing
+  await d.fill(".holder-check input", ` ${HOLDER_NAME.toLowerCase()}  `);
+  await d.click(".holder-check button");
+  await d.waitForSelector(".day-green", { timeout: 5000 });
   const dayText = await d.textContent(".day");
   check("doctor sees a green day (AC-04)", /ПОТВЪРДЕН/.test(dayText) && !/С БЕЛЕЖКИ|НЕВАЛИДЕН/.test(dayText), dayText.slice(0, 160));
-  check("verification within 5 s (V3.2)", took < 5000, `${took} ms`);
+  check("the names match and the day shows the holder", /Имената съвпадат: ДЕМО РАБОТНИК/.test(await d.textContent("body")) && /Носител: ДЕМО РАБОТНИК/.test(dayText) && /I-03/.test(dayText));
   check("real genTime and the TSA name are shown", /Печат: \d{1,2}\.\d{2}\.\d{2,4}.*UTC.*(FreeTSA|DigiCert)/.test(dayText));
   const pageText = await d.textContent("body");
   check("DEMO banner, I-01 and the root fingerprint are visible", /ДЕМО: 1 минута = 1 час/.test(pageText) && /Мястото е декларирано/.test(pageText) && /[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}/.test(pageText));

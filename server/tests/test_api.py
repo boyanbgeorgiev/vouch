@@ -73,6 +73,38 @@ def test_registry_root(env):
     assert body["fingerprint"].replace("-", "") == KAT["keys"]["root_key_id"]
 
 
+def test_registry_holders(seeded):
+    """T-27: the attestation only, one per badge; a second holder for the same badge is 409."""
+    client, settings = seeded
+    att = KAT["d09"]["att"]
+    assert client.post("/v1/registry/holders", json={"att": att}).status_code == 401
+    assert client.get(f"/v1/registry/holders/{BADGE_ID}").status_code == 404
+    r = client.post("/v1/registry/holders", json={"att": att}, headers=ADMIN)
+    assert r.status_code == 201 and r.json() == {"badge_id": BADGE_ID}
+    assert client.post("/v1/registry/holders", json={"att": att}, headers=ADMIN).status_code == 201  # same again
+    assert client.get(f"/v1/registry/holders/{BADGE_ID}").json() == {"att": att}
+    for bad in (KAT["d09"]["att_other_root"], att[:-2], "zz"):
+        r = client.post("/v1/registry/holders", json={"att": bad}, headers=ADMIN)
+        assert r.status_code == 400 and r.json()["error"]["code"] == "E-14"
+    # another holder for the same badge, correctly signed: refused
+    from pasport_server.core import holder
+    seed = bytes.fromhex(KAT["seeds"]["root"]["seed"])
+    root_pub = bytes.fromhex(KAT["keys"]["root_pub"])
+    salt = bytes(16)
+    second = holder.sign_att(holder.att_body(holder.FLAG_DEMO, bytes.fromhex(BADGE_ID), holder.holder_commit(salt, "Петър Иванов"),
+                                             "SYNDDEMO", T0, root_pub), seed)
+    assert client.post("/v1/registry/holders", json={"att": second.hex()}, headers=ADMIN).status_code == 409
+    # the station is not a badge; a non-DEMO attestation does not fit the DEMO badge
+    station = holder.sign_att(holder.att_body(holder.FLAG_DEMO, bytes.fromhex(STATION_ID), holder.holder_commit(salt, "X"),
+                                              "SYNDDEMO", T0, root_pub), seed)
+    assert client.post("/v1/registry/holders", json={"att": station.hex()}, headers=ADMIN).status_code == 400
+    live = holder.sign_att(holder.att_body(0, bytes.fromhex(BADGE_ID), holder.holder_commit(salt, "X"), "SYNDDEMO", T0, root_pub), seed)
+    assert client.post("/v1/registry/holders", json={"att": live.hex()}, headers=ADMIN).status_code == 400
+    # no name and no salt in the database
+    raw = (settings.data_dir / "registry.db").read_bytes()
+    assert "ИВАН".encode() not in raw and bytes.fromhex(KAT["d09"]["salt"]["first_16_of_sha256"]) not in raw
+
+
 def test_registry_certs(seeded):
     client, settings = seeded
     assert client.post("/v1/registry/certs", json={"cert": KAT["certs"]["station"]["hex"]}).status_code == 401

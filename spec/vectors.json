@@ -161,6 +161,51 @@
     "plaintext": "{\"fmt\":\"pasport.bundle.v1\"}",
     "envelope": "5053483100fd980478d830179a0b14e132f03a1c5d45690fa1730fa638d77abfbd89a5f193d2b4ca8a5fb43d6f7446bb99192bb7aae17c70ec1d522ce63a8276f748feb0c4c29d07"
   },
+  "d09": {
+    "source": "docs/spec-addendum-holder.md §8 (SPEC v1.1)",
+    "salt": {
+      "label": "pasport-kat-holder-salt",
+      "first_16_of_sha256": "14461f95683a8ebc54fe5802305e69fa"
+    },
+    "name": "Иван Петров",
+    "name_normalized": "ИВАН ПЕТРОВ",
+    "name_utf8": "d098d092d090d09d20d09fd095d0a2d0a0d09ed092",
+    "holder_commit": "5cce091824c4ac33be91afa1b6987b3f6cef77905aa02f0f589a336435cf52fa",
+    "issuer": "SYNDDEMO",
+    "issued_at": 1795856400,
+    "att": "01010100ab7576fc3cbd36885cce091824c4ac33be91afa1b6987b3f6cef77905aa02f0f589a336435cf52fa53594e4444454d4f10980a6be3eb7549fffe5b6d00000a0a219ad6edea6a021a08255808cb14cfb9918b7a48a028accec22bffc38366cca4d28077da216b41f363c3c77e5c73fff612a350bc88cf4bd7d9f74bccb40e",
+    "att_sha256": "841a9907615bd5a209b8b465521f2fd97d360f3f5479ab9e15bf2de0fe597570",
+    "card": "PSPH1.AQEBAKt1dvw8vTaIXM4JGCTErDO-ka-htph7P2zvd5BaoC8PWJozZDXPUvpTWU5EREVNTxCYCmvj63VJ__5bbQAACgohmtbt6moCGgglWAjLFM-5kYt6SKAorM7CK__Dg2bMpNKAd9oha0HzY8PHflxz__YSo1C8iM9L19n3S8y0Dg.FEYflWg6jrxU_lgCMF5p-g.0JjQktCQ0J0g0J_QldCi0KDQntCS",
+    "wrong_name": "Иван Петрова",
+    "wrong_name_commit": "8de91ad9dc7688d76d6fd62b2b2429388f1dab07d0d5a2b7c4cd2a6469e61691",
+    "att_other_root": "01010100ab7576fc3cbd36885cce091824c4ac33be91afa1b6987b3f6cef77905aa02f0f589a336435cf52fa53594e4444454d4f10980a6be3eb7549fffe5b6d0000ab0972289cc39665a9877cf18e2c0b631ea039b2190e049e2aea50e5a149d8c2b37a5c497b9b7065967a3a4ed574b2b11b84747846a5639bda67913eec057905",
+    "normalize": [
+      [
+        "  иван   петров ",
+        "ИВАН ПЕТРОВ"
+      ],
+      [
+        "Иван Петров",
+        "ИВАН ПЕТРОВ"
+      ],
+      [
+        "Ivan\tPetrov",
+        "IVAN PETROV"
+      ],
+      [
+        "émilie",
+        "ÉMILIE"
+      ],
+      [
+        "straße",
+        "STRASSE"
+      ],
+      [
+        "Йордан Юлиянов-Щерев",
+        "ЙОРДАН ЮЛИЯНОВ-ЩЕРЕВ"
+      ]
+    ]
+  },
   "verify_packet": {
     "source": "K-02 (SPEC §5.3); extra cases, not in §12.1",
     "other_root": {

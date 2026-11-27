@@ -9,6 +9,7 @@
   PSP_ADMIN_TOKEN=... python tools/provision.py device --port /dev/ttyUSB0 --type station --demo
   PSP_ADMIN_TOKEN=... python tools/provision.py device --port /dev/ttyUSB1 --type badge --demo --cal 12000
   PSP_ADMIN_TOKEN=... python tools/provision.py device --sim --type badge --demo --uncalibrated
+  PSP_ADMIN_TOKEN=... python tools/provision.py holder --badge <device_id> --name "Иван Петров" --issuer SYNDDEMO
 
 `device` talks to the device over the serial port (115200 baud, also rfc2217:// URLs): INFO, KEYGEN, INFO,
 SETCAL (badge), SETCERT with a D-02 certificate signed by the root, SETURL. Then it registers the certificate
@@ -17,8 +18,13 @@ SETCAL (badge), SETCERT with a D-02 certificate signed by the root, SETURL. Then
 same device keeps its key, replaces the certificate (e.g. after calibration) and issues a new claim code.
 `--sim` keeps the device key in secrets/sim_<type>.key instead of a device and labels it SIM in the registry.
 
+`holder` (SPEC v1.1, docs/spec-addendum-holder.md) is run by the issuer (the union) after checking the worker's
+identity card by hand: it signs a D-09 attestation "this badge belongs to the person with this name", registers it
+(POST /v1/registry/holders; one holder per badge, a new holder needs KEYGEN FORCE and a new device_id) and writes
+stickers/holder_<device_id>.png, the holder card. The name and the salt are only on the card.
+
 Running init-root again keeps the existing key and rewrites the three public files from it.
-Seeds, the admin token and claim codes are never printed; the claim code is only on the sticker.
+Seeds, the admin token, claim codes, holder names and salts are never printed.
 """
 import argparse
 import hashlib
@@ -35,6 +41,7 @@ sys.path.insert(0, str(REPO / "server"))
 
 from pasport_server.core import cert as certs  # noqa: E402
 from pasport_server.core import ed25519  # noqa: E402
+from pasport_server.core import holder  # noqa: E402
 
 ROOT_KEY = Path("secrets") / "root.key"
 STICKERS = Path("stickers")
@@ -188,19 +195,34 @@ def sticker_payload(kind: str, device_id: str, claim_code: str = "", site: str =
     return f"PSPB1.{device_id}.{claim_code}" if kind == "badge" else f"PSPS1.{device_id}.{site}"
 
 
+# The holder card prints a Cyrillic name; Pillow's built-in font has no Cyrillic, so a system font is tried first.
+FONT_PATHS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+              "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+              "/Library/Fonts/Arial Unicode.ttf", "C:/Windows/Fonts/arial.ttf")
+
+
+def _font(size: int):
+    from PIL import ImageFont
+
+    for path in FONT_PATHS:
+        if Path(path).exists():
+            return ImageFont.truetype(path, size)
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # Pillow without FreeType
+        return ImageFont.load_default()
+
+
 def write_sticker(path: Path, payload: str, lines: list) -> Path:
     """QR plus the readable lines under it. The badge sticker holds the claim code: keep it private."""
     import qrcode
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
 
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2)
     qr.add_data(payload)
     qr.make(fit=True)
     code = qr.make_image(fill_color="black", back_color="white").convert("RGB")
-    try:
-        font = ImageFont.load_default(size=30)
-    except TypeError:  # Pillow without FreeType
-        font = ImageFont.load_default()
+    font = _font(30)
     line_h = 42
     img = Image.new("RGB", (max(code.width, 560), code.height + line_h * len(lines) + 16), "white")
     img.paste(code, ((img.width - code.width) // 2, 0))
@@ -336,6 +358,43 @@ def provision_device(o: DeviceOptions, root_seed: bytes, http, repo: Path = REPO
             "claim_code": claim, "payload": payload, "cert": cert.hex()}
 
 
+def provision_holder(badge_id: str, name: str, issuer: str, root_seed: bytes, http, repo: Path = REPO,
+                     now=time.time) -> dict:
+    """D-09 for a badge that is already in the registry. DEMO is taken from the badge's certificate.
+    The result holds the card text for the PNG; the CLI never prints it, the name or the salt."""
+    badge_id = badge_id.strip().lower()
+    if len(badge_id) != 16 or any(c not in "0123456789abcdef" for c in badge_id):
+        raise ProvisionError("--badge is the 16-hex device_id on the badge sticker")
+    try:
+        holder.name_bytes(name)
+        holder.encode_issuer(issuer)
+    except ValueError as e:
+        raise ProvisionError(str(e))
+    root_pub = ed25519.public_key(root_seed)
+    r = http.get("/v1/registry/root")
+    if r.status_code != 200 or r.json().get("root_pub") != root_pub.hex():
+        raise ProvisionError("the server does not trust this root key (GET /v1/registry/root)")
+    r = http.get(f"/v1/registry/certs/{badge_id}")
+    if r.status_code != 200 or r.json().get("type") != TYPES["badge"]:
+        raise ProvisionError(f"{badge_id} is not a registered badge: run `provision.py device --type badge` first")
+    demo = certs.parse_cert(bytes.fromhex(r.json()["cert"])).demo
+    salt = secrets.token_bytes(holder.SALT_LEN)
+    commit = holder.holder_commit(salt, name)
+    att = holder.sign_att(holder.att_body(holder.FLAG_DEMO if demo else 0, bytes.fromhex(badge_id), commit, issuer,
+                                          int(now()), root_pub), root_seed)
+    r = http.post("/v1/registry/holders", json={"att": att.hex()})
+    if r.status_code == 409:
+        raise ProvisionError("this badge already has a holder. For a new worker run KEYGEN FORCE on the badge, "
+                             "provision it again with `provision.py device` and then issue the card")
+    if r.status_code not in (200, 201):
+        raise ProvisionError(f"POST /v1/registry/holders -> HTTP {r.status_code}")
+    card = holder.card_text(att, salt, name)
+    shown = holder.normalize_name(name)
+    path = write_sticker(repo / STICKERS / f"holder_{badge_id}.png", card,
+                         [shown, f"{issuer} · {badge_id}", "Пази тази карта / Keep this card"])
+    return {"badge_id": badge_id, "card": card, "sticker": str(path), "att": att.hex(), "demo": demo}
+
+
 def http_client(server: str, token: str):
     import httpx
 
@@ -378,6 +437,18 @@ def run_device(args) -> int:
     return 0
 
 
+def run_holder(args) -> int:
+    token = os.environ.get("PSP_ADMIN_TOKEN", "")
+    if not token:
+        raise ProvisionError("set PSP_ADMIN_TOKEN in the environment (it is never printed)")
+    root_seed = load_root_seed()
+    with http_client(args.server, token) as http:
+        result = provision_holder(args.badge, args.name, args.issuer, root_seed, http)
+    print(f"OK holder {result['badge_id']}{' (DEMO)' if result['demo'] else ''}")
+    print(f"card {result['sticker']}  (the holder's own card: give it to the worker, keep no copy)")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -395,7 +466,19 @@ def main() -> int:
     d.add_argument("--label", help="registry label (default: SIM for --sim)")
     d.add_argument("--server", default=os.environ.get("PSP_SERVER", DEFAULT_SERVER), help="backend base URL")
     d.add_argument("--url", help="base URL written to the device with SETURL (default: --server)")
+    hd = sub.add_parser("holder", help="sign the holder card for a provisioned badge, after checking the ID card")
+    hd.add_argument("--badge", required=True, help="the badge's 16-hex device_id")
+    hd.add_argument("--name", required=True, help="full name exactly as on the identity card")
+    hd.add_argument("--issuer", required=True, help="issuer code, 1..8 characters A-Z/0-9, e.g. SYNDDEMO")
+    hd.add_argument("--server", default=os.environ.get("PSP_SERVER", DEFAULT_SERVER), help="backend base URL")
     args = parser.parse_args()
+
+    if args.command == "holder":
+        try:
+            return run_holder(args)
+        except ProvisionError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
 
     if args.command == "device":
         try:

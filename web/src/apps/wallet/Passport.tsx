@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // "Passport" (F-20): the closed days. Details verify the day on the phone exactly as the doctor's page will.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { DayResult } from "../../core/bundle";
 import { parseCert } from "../../core/cert";
+import { applyHolders, parseHolderCard } from "../../core/holder";
 import { parsePacket, TYPE_BADGE } from "../../core/packet";
 import { wbgt } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
@@ -10,7 +11,8 @@ import { Banner, Card, Status } from "../../ui/ui";
 import { verifyInWorker } from "../verify/client";
 import { DayCard } from "../verify/DayCard";
 import { useSimulated } from "../verify/labels";
-import { buildBundle, retryTimestamp } from "./logic";
+import { addHolderCard, buildBundle, type HolderRow, holders, retryTimestamp } from "./logic";
+import { Scanner } from "./Scanner";
 import type { DayRow } from "./store";
 import { useWallet } from "./useWallet";
 
@@ -18,11 +20,78 @@ export function Passport() {
   const { t } = useI18n();
   const { days } = useWallet();
   const [open, setOpen] = useState<string | null>(null);
-  if (days.length === 0) return <Card><p>{t("passport.empty")}</p></Card>;
   return (
     <>
+      <HolderPanel />
+      {days.length === 0 ? <Card><p>{t("passport.empty")}</p></Card> : null}
       {days.map((day) => <DayRowCard key={day.day_id} day={day} open={open === day.day_id} onToggle={() => setOpen(open === day.day_id ? null : day.day_id)} />)}
     </>
+  );
+}
+
+/** H-F-04: the holder card of the paired badge. Without it the doctor sees W-15 on every day. */
+function HolderPanel() {
+  const { t, date } = useI18n();
+  const { deps, run } = useWallet();
+  const [row, setRow] = useState<HolderRow | null | undefined>(undefined);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const pairing = await deps.store.getPairing();
+    setRow(pairing ? (await holders(deps))[pairing.device_id] ?? null : null);
+  }, [deps]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const save = async (value: string) => {
+    setBusy(true);
+    const err = await run((d) => addHolderCard(d, value));
+    setBusy(false);
+    setError(err);
+    if (!err) {
+      setText("");
+      setScanning(false);
+      await load();
+    }
+  };
+  const onScan = (value: string) => {
+    if (!parseHolderCard(value)) {
+      setError("not_holder_card");
+      return false;
+    }
+    void save(value);
+    return true;
+  };
+
+  if (row === undefined) return null;
+  if (row) {
+    return (
+      <Card title={t("holder.title")} className="holder">
+        <p><Status tone="green">{t("holder.ok", { name: row.name, issuer: row.issuer, date: date(row.issued_at) })}</Status></p>
+        <p className="muted">{t("holder.keep")}</p>
+      </Card>
+    );
+  }
+  return (
+    <Card title={t("holder.title")} className="holder">
+      <Banner tone="warn">{t("holder.missing")}</Banner>
+      {error ? <Banner tone="error">{t(`wallet.error.${error}`)}</Banner> : null}
+      {scanning ? (
+        <Scanner onText={onScan} hint={t("holder.scan.hint")} />
+      ) : (
+        <button type="button" className="btn btn-primary" onClick={() => setScanning(true)}>{t("holder.scan")}</button>
+      )}
+      <form onSubmit={(e) => { e.preventDefault(); void save(text); }}>
+        <label>{t("holder.paste")}
+          <input value={text} onChange={(e) => setText(e.target.value)} autoCapitalize="none" autoComplete="off" spellCheck={false} placeholder="PSPH1.…" />
+        </label>
+        <button type="submit" className="btn" disabled={busy || !text.trim()}>{busy ? t("common.loading") : t("holder.save")}</button>
+      </form>
+    </Card>
   );
 }
 
@@ -69,6 +138,7 @@ function DayDetails({ day }: { day: DayRow }) {
   const [demo, setDemo] = useState(false);
   const [series, setSeries] = useState<Series | null>(null);
   const [failed, setFailed] = useState(false);
+  const [holderName, setHolderName] = useState<string | null>(null);
   const simulated = useSimulated(result?.devices.map((d) => d.deviceId) ?? []);
 
   useEffect(() => {
@@ -93,8 +163,11 @@ function DayDetails({ day }: { day: DayRow }) {
       out.laeq.sort((a, b) => a[0] - b[0]);
       out.wbgt.sort((a, b) => a[0] - b[0]);
       if (alive) setSeries(out);
-      const verified = await verifyInWorker(await buildBundle(deps, [day.day_id]));
+      // the worker's own card confirms the holder on the phone; the doctor types the name instead
+      const name = (await holders(deps))[day.badge_id]?.name ?? null;
+      const verified = applyHolders(await verifyInWorker(await buildBundle(deps, [day.day_id])), deps.rootPub, name);
       if (alive) {
+        setHolderName(name);
         setResult(verified.days[0] ?? null);
         setDemo(verified.demo);
       }
@@ -113,7 +186,7 @@ function DayDetails({ day }: { day: DayRow }) {
           <Chart label={t("passport.chart.wbgt")} unit="°C" points={series.wbgt} />
         </>
       ) : null}
-      {result ? <DayCard day={result} demo={demo} simulated={simulated} /> : !failed ? <p role="status">{t("verify.loading")}</p> : null}
+      {result ? <DayCard day={result} demo={demo} simulated={simulated} holderName={holderName} /> : !failed ? <p role="status">{t("verify.loading")}</p> : null}
     </div>
   );
 }

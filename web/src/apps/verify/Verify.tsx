@@ -4,16 +4,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../api";
 import type { BundleResult } from "../../core/bundle";
-import { ROOT_KEY_ID_HEX } from "../../core/root_pub";
+import { hexToBytes } from "../../core/bytes";
+import { applyHolders, normalizeName } from "../../core/holder";
+import { ROOT_KEY_ID_HEX, ROOT_PUB_HEX } from "../../core/root_pub";
 import { openShare, parseShareFragment } from "../../core/share";
 import { useI18n } from "../../i18n";
-import { Banner, Card, Disclaimer, LangSwitch } from "../../ui/ui";
+import { Banner, Card, Disclaimer, LangSwitch, Status } from "../../ui/ui";
 import { verifyInWorker } from "./client";
 import { DayCard } from "./DayCard";
 import { useSimulated } from "./labels";
 import { listPackets, tamperBundle } from "./tamper";
 
 const SESSION_KEY = "pasport.share";
+const ROOT = hexToBytes(ROOT_PUB_HEX);
 
 function readLink(): { shareId: string; key: Uint8Array } | null {
   let fragment = window.location.hash;
@@ -44,6 +47,9 @@ export default function Verify() {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(true);
+  // the names the doctor typed from the identity card; they never leave this page (SPEC v1.1 §5)
+  const [holderName, setHolderName] = useState<string | null>(null);
+  const shown = useMemo(() => (result ? applyHolders(result, ROOT, holderName) : null), [result, holderName]);
 
   // A second link opened in the same tab only changes the fragment, so nothing would load it and the page
   // would keep showing the first worker's days. Reloading reads the new link like a fresh visit.
@@ -124,8 +130,10 @@ export default function Verify() {
         </p>
       ) : null}
 
+      {shown && shown.days.some((d) => d.holders.length > 0) ? <HolderCheck result={shown} name={holderName} onName={setHolderName} /> : null}
+
       <div aria-live="polite">
-        {result?.days.map((day) => <DayCard key={day.dayId} day={day} demo={result.demo} simulated={simulated} />)}
+        {shown?.days.map((day) => <DayCard key={day.dayId} day={day} demo={shown.demo} simulated={simulated} holderName={holderName ? normalizeName(holderName) : null} />)}
       </div>
 
       {result && result.days.length > 0 ? (
@@ -137,6 +145,7 @@ export default function Verify() {
             <li>{t("verify.what.offline")}</li>
           </ul>
           <p className="muted">{t("code.I-01")}</p>
+          <p className="muted">{t("verify.what.holder")}</p>
         </Card>
       ) : null}
 
@@ -145,6 +154,37 @@ export default function Verify() {
       <Disclaimer />
       </main>
     </div>
+  );
+}
+
+/** K-06 step j: the doctor types the patient's names from the identity card; the page compares them with the
+ * commitment in the attestation. Without a match no badge day is green (W-16). */
+function HolderCheck({ result, name, onName }: { result: BundleResult; name: string | null; onName: (name: string | null) => void }) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(name ?? "");
+  const all = result.days.flatMap((d) => d.holders);
+  const attested = all.filter((h) => h.state !== "missing");
+  const mismatch = all.some((h) => h.state === "mismatch");
+  const confirmed = attested.length > 0 && attested.every((h) => h.state === "confirmed");
+  return (
+    <Card title={t("verify.holder.title")} className="holder-check">
+      {attested.length === 0 ? (
+        <Banner tone="warn">{t("verify.holder.none")}</Banner>
+      ) : (
+        <>
+          <p>{t("verify.holder.help")}</p>
+          <form onSubmit={(e) => { e.preventDefault(); onName(draft.trim() ? draft : null); }}>
+            <label>{t("verify.holder.name")}
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" spellCheck={false} autoCapitalize="characters" maxLength={120} />
+            </label>
+            <button type="submit" className="btn btn-primary">{t("verify.holder.check")}</button>
+          </form>
+          {confirmed && name ? <p role="status"><Status tone="green">{t("verify.holder.confirmed", { name: normalizeName(name) })}</Status></p> : null}
+          {mismatch ? <Banner tone="warn">{t("verify.holder.mismatch")}</Banner> : null}
+          {all.some((h) => h.state === "missing") ? <Banner tone="warn">{t("verify.holder.some_missing")}</Banner> : null}
+        </>
+      )}
+    </Card>
   );
 }
 

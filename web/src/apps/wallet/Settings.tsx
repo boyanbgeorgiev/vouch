@@ -6,7 +6,7 @@ import { bytesToHex, hexToBytes } from "../../core/bytes";
 import { ROOT_KEY_ID_HEX } from "../../core/root_pub";
 import { useI18n } from "../../i18n";
 import { Banner, Card, LangSwitch } from "../../ui/ui";
-import { unpair } from "./logic";
+import { type HolderRow, holders, unpair } from "./logic";
 import type { CertRow, DayRow, PacketRow, ShareRow } from "./store";
 import { useWallet } from "./useWallet";
 
@@ -16,6 +16,8 @@ interface Dump {
   shares: ShareRow[];
   packets: (Omit<PacketRow, "raw"> & { raw: string })[];
   certs: (Omit<CertRow, "raw"> & { raw: string })[];
+  /** holder cards by badge id (SPEC v1.1); missing in older backups */
+  holders?: Record<string, HolderRow>;
 }
 
 export function Settings() {
@@ -34,6 +36,7 @@ export function Settings() {
       shares: await deps.store.shares(),
       packets: (await deps.store.allPackets()).map((p) => ({ ...p, raw: bytesToHex(p.raw) })),
       certs: (await deps.store.allCerts()).map((c) => ({ ...c, raw: bytesToHex(c.raw) })),
+      holders: await holders(deps),
     };
     const blob = new Blob([new Uint8Array(await exportBackup(JSON.stringify(dump), password))], { type: "application/octet-stream" });
     const a = document.createElement("a");
@@ -53,6 +56,7 @@ export function Settings() {
         for (const c of dump.certs) await d.store.putCert({ ...c, raw: hexToBytes(c.raw) });
         for (const day of dump.days) await d.store.putDay(day);
         for (const s of dump.shares) await d.store.putShare(s);
+        if (dump.holders) await d.store.setSetting("holders", { ...(await holders(d)), ...dump.holders });
       });
       setNote({ tone: "info", text: t("settings.backup.restored", { n: dump.days.length }) });
     } catch {

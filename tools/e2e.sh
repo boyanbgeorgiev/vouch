@@ -73,7 +73,12 @@ PIDS="$PIDS $!"
 "$PY" tools/sim_badge.py --kat --server "$BASE" --station-id "$ST" --laeq 95 > "$OUT/sim_badge.log" 2>&1 &
 PIDS="$PIDS $!"
 
-BASE=$BASE ST=$ST BG=$BG ADMIN=$PSP_ADMIN_TOKEN SHOTS=$OUT/shots node "$R/tools/e2e/flow.mjs"
+# the holder card the union would print for the KAT badge (SPEC v1.1)
+HOLDER_NAME="Демо Работник"
+HOLDER_CARD=$("$PY" "$R/tools/e2e/mkholder.py" "$HOLDER_NAME")
+
+BASE=$BASE ST=$ST BG=$BG ADMIN=$PSP_ADMIN_TOKEN SHOTS=$OUT/shots HOLDER_CARD=$HOLDER_CARD HOLDER_NAME=$HOLDER_NAME \
+  node "$R/tools/e2e/flow.mjs"
 CODE=$?
 TRACEBACKS=$(grep -a -ci 'traceback' "$OUT/server.log")
 echo "server tracebacks: $TRACEBACKS   (screenshots and logs: $OUT)"

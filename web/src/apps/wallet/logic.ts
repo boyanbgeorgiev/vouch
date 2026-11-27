@@ -6,6 +6,7 @@ import { ApiError } from "../../api";
 import { BUNDLE_FMT, type Bundle, type BundleDay, type DayFacts } from "../../core/bundle";
 import { base64UrlToBytes, bytesToHex, equalBytes, hexToBytes } from "../../core/bytes";
 import { parseCert, verifyCert } from "../../core/cert";
+import { type BundleHolder, checkHolderCard, parseAtt, parseHolderCard } from "../../core/holder";
 import { dayOrder, mth, path } from "../../core/merkle";
 import { exposure, type NoiseBand, noiseBand } from "../../core/noise";
 import { packetHash, parsePacket, TYPE_BADGE, TYPE_STATION } from "../../core/packet";
@@ -112,6 +113,37 @@ export async function unpair(deps: Deps): Promise<void> {
     /* the inbox expires on its own after 72 h */
   }
   await deps.store.setPairing(null);
+}
+
+/** A holder card (D-09) as kept in the `settings` store under "holders", by badge id. The name stays on the phone. */
+export interface HolderRow {
+  att: string;
+  salt: string;
+  name: string;
+  issuer: string;
+  issued_at: number;
+}
+
+const HOLDERS = "holders";
+
+export async function holders(deps: Deps): Promise<Record<string, HolderRow>> {
+  return (await deps.store.getSetting<Record<string, HolderRow>>(HOLDERS)) ?? {};
+}
+
+/** The paired badge's holder card, scanned or pasted: signed by the root, for this badge, name fits (H-F-04). */
+export async function addHolderCard(deps: Deps, text: string): Promise<HolderRow> {
+  const card = parseHolderCard(text);
+  if (!card) throw new WalletError("not_holder_card");
+  const pairing = await deps.store.getPairing();
+  if (!pairing) throw new WalletError("not_ready");
+  const problem = checkHolderCard(card, deps.rootPub, pairing.device_id);
+  if (problem) throw new WalletError(`holder_${problem}`);
+  const att = parseAtt(card.att);
+  const cert = await ensureCert(deps, pairing.device_id, TYPE_BADGE);
+  if (cert.demo !== att.demo) throw new WalletError("holder_bad_card");
+  const row: HolderRow = { att: bytesToHex(card.att), salt: bytesToHex(card.salt), name: card.name, issuer: att.issuer, issued_at: att.issuedAt };
+  await deps.store.setSetting(HOLDERS, { ...(await holders(deps)), [pairing.device_id]: row });
+  return row;
 }
 
 const cursorKey = (stationId: string) => `cursor:${stationId}`;
@@ -342,6 +374,7 @@ export async function buildBundle(deps: Deps, dayIds: string[], streams: Streams
   const all = await deps.store.days();
   const days: BundleDay[] = [];
   const certs = new Map<string, Uint8Array>();
+  const badges = new Set<string>();
   for (const id of dayIds) {
     const day = all.find((d) => d.day_id === id);
     if (!day || day.status === "closing") throw new WalletError("day_not_closed");
@@ -352,6 +385,7 @@ export async function buildBundle(deps: Deps, dayIds: string[], streams: Streams
     if (streams !== "both") chosen = chosen.filter((i) => rows[i]!.type === (streams === "noise" ? TYPE_BADGE : TYPE_STATION));
     const shared = chosen.map((i) => rows[i]!);
     for (const [k, v] of await certMap(deps, shared)) certs.set(k, v);
+    for (const r of shared) if (r.type === TYPE_BADGE) badges.add(r.device_id);
     days.push(
       asBundleDay(
         day,
@@ -361,6 +395,10 @@ export async function buildBundle(deps: Deps, dayIds: string[], streams: Streams
     );
   }
   const bundle: Bundle = { fmt: BUNDLE_FMT, created: deps.now(), root_pub: bytesToHex(deps.rootPub), certs: [...certs.values()].map(bytesToHex), days, note: "" };
+  // the attestation and the salt only: the doctor types the name from the identity card (SPEC v1.1)
+  const held = await holders(deps);
+  const list: BundleHolder[] = [...badges].sort().flatMap((id) => (held[id] ? [{ att: held[id].att, salt: held[id].salt }] : []));
+  if (list.length > 0) bundle.holders = list;
   return JSON.stringify(bundle);
 }
 

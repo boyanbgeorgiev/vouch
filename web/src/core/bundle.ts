@@ -4,6 +4,7 @@
 import { base64UrlToBytes, bytesToHex, equalBytes, hexToBytes, view } from "./bytes";
 import { parseCert } from "./cert";
 import { ERROR_CODES, INFO_CODES, type ErrorCode, type ReasonCode, WARNING_CODES, type WarningCode } from "./codes";
+import type { BundleHolder, DayHolder } from "./holder";
 import { dayOrder, mth, verifyInclusion } from "./merkle";
 import { PACKET_LEN } from "./packet";
 import { dayQuality } from "./quality";
@@ -51,6 +52,8 @@ export interface Bundle {
   certs: string[];
   days: BundleDay[];
   note?: string;
+  /** D-09 holder attestations, at most one per badge (SPEC v1.1); optional, old bundles still verify */
+  holders?: BundleHolder[];
 }
 
 /** Where the TSA signature and chain were verified: in the browser (F-28), only by the relay (W-10), or not at all. */
@@ -104,6 +107,8 @@ export interface DayResult {
   devices: DayDevice[];
   /** packets that passed K-02 */
   validCount: number;
+  /** step j, filled by applyHolders (holder.ts); empty straight out of verifyBundle */
+  holders: DayHolder[];
 }
 
 export interface DayDevice {
@@ -112,6 +117,8 @@ export interface DayDevice {
   siteCode: string;
   demo: boolean;
   uncalibrated: boolean;
+  /** earliest `time` among the device's valid packets in the day (W-14) */
+  firstTime: number;
 }
 
 export interface BundleResult {
@@ -122,15 +129,17 @@ export interface BundleResult {
   created: number | null;
   note: string;
   days: DayResult[];
+  /** the bundle's holder entries, checked by applyHolders */
+  holders: BundleHolder[];
 }
 
 const ORDER: readonly ReasonCode[] = [...ERROR_CODES, ...WARNING_CODES, ...INFO_CODES];
 
-function sortCodes(codes: Iterable<ReasonCode>): ReasonCode[] {
+export function sortCodes(codes: Iterable<ReasonCode>): ReasonCode[] {
   return [...new Set(codes)].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 }
 
-function statusOf(codes: ReadonlyArray<ReasonCode>): DayStatus {
+export function statusOf(codes: ReadonlyArray<ReasonCode>): DayStatus {
   if (codes.some((c) => c.startsWith("E"))) return "red";
   if (codes.some((c) => c.startsWith("W") && c !== "W-01")) return "yellow";
   return "green";
@@ -156,7 +165,7 @@ function isDay(d: unknown): d is BundleDay {
 }
 
 function unreadable(): BundleResult {
-  return { codes: ["E-11"], demo: false, created: null, note: "", days: [] };
+  return { codes: ["E-11"], demo: false, created: null, note: "", days: [], holders: [] };
 }
 
 function dayShell(day: BundleDay): Omit<DayResult, "status" | "codes"> {
@@ -175,6 +184,7 @@ function dayShell(day: BundleDay): Omit<DayResult, "status" | "codes"> {
     summary: null,
     devices: [],
     validCount: 0,
+    holders: [],
   };
 }
 
@@ -209,6 +219,7 @@ export async function verifyBundle(json: string, opts: VerifyBundleOptions): Pro
       created,
       note,
       days: bundle.days.map((d) => ({ ...dayShell(d), status: "red", codes: ["E-03", "I-01"] })),
+      holders: [],
     };
   }
 
@@ -217,7 +228,10 @@ export async function verifyBundle(json: string, opts: VerifyBundleOptions): Pro
     days.push(await verifyDay(day, certs, opts));
     opts.onProgress?.(days.length, bundle.days.length);
   }
-  return { codes: [], demo, created, note, days };
+  const holders = Array.isArray(bundle.holders)
+    ? bundle.holders.filter((x) => typeof x?.att === "string" && typeof x?.salt === "string").slice(0, 16).map((x) => ({ att: x.att, salt: x.salt }))
+    : [];
+  return { codes: [], demo, created, note, days, holders };
 }
 
 async function verifyDay(day: BundleDay, certs: ReadonlyMap<string, Uint8Array>, opts: VerifyBundleOptions): Promise<DayResult> {
@@ -313,10 +327,15 @@ async function verifyDay(day: BundleDay, certs: ReadonlyMap<string, Uint8Array>,
   codes.push(...(opts.quality ?? dayQuality)(facts));
   result.summary = summarizeDay(facts);
   result.validCount = valid.length;
-  const ids = new Set(valid.map((p) => bytesToHex(p.slice(2, 10))));
-  result.devices = [...ids].sort().map((id) => {
+  const firstTime = new Map<string, number>();
+  for (const p of valid) {
+    const id = bytesToHex(p.slice(2, 10));
+    const t = view(p).getUint32(14, true);
+    firstTime.set(id, Math.min(t, firstTime.get(id) ?? t));
+  }
+  result.devices = [...firstTime.keys()].sort().map((id) => {
     const c = parseCert(certs.get(id)!);
-    return { deviceId: id, type: c.deviceType, siteCode: c.siteCode, demo: c.demo, uncalibrated: c.uncalibrated };
+    return { deviceId: id, type: c.deviceType, siteCode: c.siteCode, demo: c.demo, uncalibrated: c.uncalibrated, firstTime: firstTime.get(id)! };
   });
 
   // i. status

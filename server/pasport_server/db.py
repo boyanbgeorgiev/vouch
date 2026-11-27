@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS devices(
   created_at INTEGER NOT NULL,
   revoked_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS holders(
+  badge_id   TEXT PRIMARY KEY,                       -- hex, 16 characters (SPEC v1.1, D-09)
+  att        BLOB NOT NULL CHECK(length(att)=130),   -- only the attestation: never a name or a salt
+  created_at INTEGER NOT NULL
+);
 """,
     "site": """
 CREATE TABLE IF NOT EXISTS stations(

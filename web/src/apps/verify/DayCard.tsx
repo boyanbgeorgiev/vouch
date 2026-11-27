@@ -9,8 +9,8 @@ import type { SimKind } from "./labels";
 
 const TONE: Record<DayResult["status"], Tone> = { green: "green", yellow: "yellow", red: "red" };
 
-export function DayCard({ day, demo, simulated = {} }: { day: DayResult; demo: boolean; simulated?: Record<string, SimKind> }) {
-  const { t, num, dateTime, dateTimeUtc, time } = useI18n();
+export function DayCard({ day, demo, simulated = {}, holderName = null }: { day: DayResult; demo: boolean; simulated?: Record<string, SimKind>; holderName?: string | null }) {
+  const { t, num, date, dateTime, dateTimeUtc, time } = useI18n();
   const s = day.summary;
   const unit = demo ? t("verify.unit.demo_min") : t("verify.unit.min");
   const badPackets = day.packetErrors.length;
@@ -34,6 +34,18 @@ export function DayCard({ day, demo, simulated = {} }: { day: DayResult; demo: b
           <span aria-hidden="true">⚠ </span>
           {t(`verify.sim.${simulated[d.deviceId]}`, { device: t(d.type === 1 ? "device.station" : "device.badge") })}{" "}
           <span className="muted">({t("verify.sim.source")})</span>
+        </p>
+      ))}
+
+      {day.holders.map((h) => (
+        <p key={h.deviceId} className={`holder-line holder-${h.state}`}>
+          {h.state === "missing"
+            ? t("verify.holder.line_missing")
+            : h.state === "invalid"
+              ? t("verify.holder.line_invalid")
+              : h.state === "confirmed" && holderName
+                ? t("verify.holder.line_ok", { name: holderName, issuer: h.issuer, date: date(h.issuedAt!) })
+                : t("verify.holder.line", { issuer: h.issuer, date: date(h.issuedAt!) })}
         </p>
       ))}
 

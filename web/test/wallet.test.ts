@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import V from "../../spec/vectors.json";
 import TSA from "./fixtures/freetsa_mth_P1_P2_B1.json";
 import { ApiError, type Api } from "../src/api";
-import { buildBundle, createShare, endShift, normalizeClaim, pairBadge, parseBadgeSticker, parseStationSticker, retryTimestamp, startShift, stopShare, syncOnce, todayModel, WalletError, type Deps } from "../src/apps/wallet/logic";
+import { addHolderCard, buildBundle, createShare, endShift, normalizeClaim, pairBadge, parseBadgeSticker, parseStationSticker, retryTimestamp, startShift, stopShare, syncOnce, todayModel, WalletError, type Deps } from "../src/apps/wallet/logic";
 import { memoryStore } from "../src/apps/wallet/store";
 import { verifyBundle } from "../src/core/bundle";
 import { bytesToHex, hexToBytes } from "../src/core/bytes";
@@ -189,6 +189,16 @@ describe("a shift from start to a sealed day (F-17…F-21)", () => {
     expect(noise.days[0]!.packetCount).toBe(1);
     expect(noise.days[0]!.partial).toBe(true);
     expect(noise.days[0]!.codes).not.toContain("E-06");
+
+    // holder card (SPEC v1.1): only for the paired badge; the bundle carries the attestation and the salt, never the name
+    expect(JSON.parse(await buildBundle(deps, [day.day_id])).holders).toBeUndefined();
+    await expect(addHolderCard(deps, `PSPB1.${BADGE}.${CLAIM}`)).rejects.toMatchObject({ reason: "not_holder_card" });
+    const holderRow = await addHolderCard(deps, V.d09.card);
+    expect([holderRow.name, holderRow.issuer, holderRow.issued_at]).toEqual(["ИВАН ПЕТРОВ", "SYNDDEMO", V.d09.issued_at]);
+    const withHolder = await buildBundle(deps, [day.day_id]);
+    expect(JSON.parse(withHolder).holders).toEqual([{ att: V.d09.att, salt: V.d09.salt.first_16_of_sha256 }]);
+    expect(withHolder).not.toContain("ИВАН");
+    expect(JSON.parse(await buildBundle(deps, [day.day_id], "heat")).holders).toBeUndefined(); // no badge records
 
     // share: the relay only ever holds ciphertext; the key is after "#"
     const share = await createShare(deps, [day.day_id], "both", 7, 5, "https://passport.stampr.eu");

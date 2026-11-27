@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305  # noqa: E402
 
 from pasport_server.core import cert as certs  # noqa: E402
-from pasport_server.core import ed25519, merkle  # noqa: E402
+from pasport_server.core import ed25519, holder, merkle  # noqa: E402
 from pasport_server.core import packet as packets  # noqa: E402
 
 SPEC_MD = ROOT / "spec" / "SPEC.md"
@@ -138,6 +138,16 @@ def build() -> dict:
     def with_byte(p: bytes, i: int, v: int) -> bytes:
         return p[:i] + bytes([v]) + p[i + 1:]
 
+    # D-09 holder attestation (docs/spec-addendum-holder.md §8; not in SPEC §12.1)
+    holder_salt = sha256(b"pasport-kat-holder-salt")[:16]
+    holder_name = "Иван Петров"
+    commit = holder.holder_commit(holder_salt, holder_name)
+    att = holder.sign_att(holder.att_body(holder.FLAG_DEMO, badge_id, commit, "SYNDDEMO", ISSUED_AT, root_pub),
+                          seeds["root"])
+    att_other_root = holder.sign_att(
+        holder.att_body(holder.FLAG_DEMO, badge_id, commit, "SYNDDEMO", ISSUED_AT, root_pub), other_seed)
+    names = ["  иван   петров ", "Иван\u00a0Петров", "Ivan\tPetrov", "e\u0301milie", "straße", "Йордан Юлиянов-Щерев"]
+
     cases = [
         ("P1 valid", p1, station_cert, None),
         ("P2 valid", p2, station_cert, None),
@@ -220,6 +230,23 @@ def build() -> dict:
             "flags": 0,
             "plaintext": share_plain.decode("ascii"),
             "envelope": share_env.hex(),
+        },
+        "d09": {
+            "source": "docs/spec-addendum-holder.md §8 (SPEC v1.1)",
+            "salt": {"label": "pasport-kat-holder-salt", "first_16_of_sha256": holder_salt.hex()},
+            "name": holder_name,
+            "name_normalized": holder.normalize_name(holder_name),
+            "name_utf8": holder.name_bytes(holder_name).hex(),
+            "holder_commit": commit.hex(),
+            "issuer": "SYNDDEMO",
+            "issued_at": ISSUED_AT,
+            "att": att.hex(),
+            "att_sha256": sha256(att).hex(),
+            "card": holder.card_text(att, holder_salt, holder_name),
+            "wrong_name": "Иван Петрова",
+            "wrong_name_commit": holder.holder_commit(holder_salt, "Иван Петрова").hex(),
+            "att_other_root": att_other_root.hex(),
+            "normalize": [[n, holder.normalize_name(n)] for n in names],
         },
         "verify_packet": {
             "source": "K-02 (SPEC §5.3); extra cases, not in §12.1",

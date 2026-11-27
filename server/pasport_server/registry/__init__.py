@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/v1/registry: device certificates (SPEC §8.3)."""
+"""/v1/registry: device certificates (SPEC §8.3) and holder attestations (SPEC v1.1, docs/spec-addendum-holder.md §4)."""
 import re
 from typing import Optional
 
@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from .. import clock, db
 from ..auth import require_admin
 from ..core import cert as certs
+from ..core import holder
 from ..errors import ApiError
 
 router = APIRouter(prefix="/v1/registry")
@@ -20,6 +21,10 @@ DEVICE_ID = re.compile(r"^[0-9a-f]{16}$")
 class CertIn(BaseModel):
     cert: str
     label: Optional[str] = None
+
+
+class AttIn(BaseModel):
+    att: str
 
 
 def _root(request: Request) -> bytes:
@@ -98,3 +103,53 @@ async def post_cert(body: CertIn, request: Request):
         raise ApiError(400, code)
     device_id = await run_in_threadpool(_store, request.app.state.settings, raw, body.label)
     return JSONResponse({"device_id": device_id}, status_code=201)
+
+
+def _store_holder(settings, raw: bytes) -> str:
+    att = holder.parse_att(raw)
+    badge_id = att.badge_id.hex()
+    conn = db.connect(settings.data_dir, "registry")
+    try:
+        row = conn.execute("SELECT type, cert FROM devices WHERE device_id = ?", (badge_id,)).fetchone()
+        if row is None or row[0] != 2:
+            raise ApiError(400, "E-14", "badge_id is not a registered badge")
+        if certs.parse_cert(bytes(row[1])).demo != att.demo:
+            raise ApiError(400, "E-14", "DEMO does not match the badge certificate")
+        old = conn.execute("SELECT att FROM holders WHERE badge_id = ?", (badge_id,)).fetchone()
+        if old is not None:
+            if bytes(old[0]) == raw:
+                return badge_id  # the same attestation again
+            # one badge never belongs to two people: a new holder needs KEYGEN FORCE and a new device_id
+            raise ApiError(409, "CONFLICT", "this badge already has a holder; give it a new identity "
+                                            "(KEYGEN FORCE) and provision it again")
+        conn.execute("INSERT INTO holders(badge_id, att, created_at) VALUES (?, ?, ?)", (badge_id, raw, clock.now()))
+        conn.commit()
+    finally:
+        conn.close()
+    return badge_id
+
+
+@router.post("/holders", status_code=201, dependencies=[Depends(require_admin)])
+async def post_holder(body: AttIn, request: Request):
+    try:
+        raw = bytes.fromhex(body.att)
+    except ValueError:
+        raise ApiError(400, "E-14", "att is not hex")
+    if holder.verify_att(raw, _root(request)) is not None:
+        raise ApiError(400, "E-14")
+    badge_id = await run_in_threadpool(_store_holder, request.app.state.settings, raw)
+    return JSONResponse({"badge_id": badge_id}, status_code=201)
+
+
+@router.get("/holders/{badge_id}")
+def get_holder(badge_id: str, request: Request):
+    if not DEVICE_ID.match(badge_id):
+        raise ApiError(404)
+    conn = db.connect(request.app.state.settings.data_dir, "registry")
+    try:
+        row = conn.execute("SELECT att FROM holders WHERE badge_id = ?", (badge_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise ApiError(404)
+    return {"att": bytes(row[0]).hex()}
