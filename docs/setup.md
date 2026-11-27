@@ -40,7 +40,7 @@
 Внимание:
 
 - **Adafruit GFX два пъти.** SSD1306 иска „Adafruit GFX Library“ без версия и PlatformIO изтегли и GFX 2.0.0 (нова мажорна) до нашата 1.13.0. В `platformio.ini` GFX остава на `^1.11.5` и в S2.1 се проверява, че се билдва само едно копие.
-- **Уеб пакети извън §10.2.** Скелетът на Vite + React + TypeScript иска и `@vitejs/plugin-react`, `@types/react`, `@types/react-dom` и `@types/qrcode`. Вече са в кеша, но по правило 9 от CLAUDE.md трябва одобрение (D-04).
+- **Уеб пакети извън §10.2.** Скелетът на Vite + React + TypeScript иска и `@vitejs/plugin-react`, `@types/react`, `@types/react-dom` и `@types/qrcode`. Вече са в кеша и са одобрени (D-04).
 - **sounddevice иска PortAudio** (`libportaudio2`) само на машината, чийто микрофон се ползва за `sim_badge.py --mic`, тоест на лаптопа. На този сървър `import sounddevice` дава грешка и това е очаквано.
 - **Python остава 3.12.** numpy 1.26 няма wheels за 3.13.
 
@@ -59,28 +59,37 @@ cd firmware && pio test -e native                    # тулчейнът веч
 
 ## Сервиране на passport.stampr.eu
 
-**Сега:** Caddy (`<caddy-host>`, Let's Encrypt) → Apache на този сървър, vhost `passport.conf`. Репото е публично, затова тук няма адреси от вътрешната мрежа. Истинският `<caddy-host>` е в `/etc/apache2/sites-available/passport.conf` на сървъра. DocumentRoot е коренът на репото и локален `.htaccess` пуска само `index.html`. HTTP отговаря с 308 към HTTPS.
-
-**От S0.4, когато FastAPI съществува:** vhost-ът проксира към uvicorn. FastAPI сервира и `/v1`, и `web/dist` (`PSP_WEB_DIST`). Промяната иска sudo. Apache на този сървър обслужва и други сайтове, затова първо се пуска `sudo apache2ctl configtest`, после `sudo systemctl reload apache2` (reload, никога restart). Предложение:
+**Приложено на 2026-11-27.** Пътят е Caddy (`<caddy-host>`, Let's Encrypt) → Apache на този сървър (vhost `passport.conf`) → uvicorn на `127.0.0.1:8000`. FastAPI ще сервира и `/v1`, и `web/dist` (`PSP_WEB_DIST`). Репото е публично, затова тук няма адреси от вътрешната мрежа. Истинският `<caddy-host>` е в `/etc/apache2/sites-available/passport.conf`, а копие на стария vhost е в `~/passport-setup/apache/`.
 
 ```apache
 <VirtualHost *:80>
     ServerName passport.stampr.eu
+    DocumentRoot /var/www/passport
     RemoteIPHeader X-Forwarded-For
     RemoteIPTrustedProxy <caddy-host>
     ProxyPreserveHost On
-    ProxyPass        / http://127.0.0.1:8000/
+    ProxyPass        / http://127.0.0.1:8000/ retry=0
     ProxyPassReverse / http://127.0.0.1:8000/
+    ErrorDocument 503 "Pasport backend is not running."
     Header always set X-Robots-Tag "noindex, nofollow"
+    ErrorLogFormat "[%t] [%l] %M"
     ErrorLog  ${APACHE_LOG_DIR}/passport_error.log
     CustomLog ${APACHE_LOG_DIR}/passport_access.log "%t \"%m %U\" %>s %D"
 </VirtualHost>
 ```
 
-- `proxy`, `proxy_http`, `headers` и `remoteip` вече са включени. `proxy_wstunnel` не е, но трябва само за WS `/live`, което е COULD. MUST вариантът е периодично допитване.
-- Логът е без IP, query и User-Agent, за да е честно твърдението „логовете не съдържат IP“ (SPEC §8.5, N-01). Caddy има собствени логове.
-- Порт 8000 е свободен. На този сървър uvicorn слуша на `127.0.0.1`, не на `0.0.0.0`, защото и устройствата идват през публичния адрес. Лимитите са по IP (§8.5), затова: `uvicorn pasport_server.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1`.
-- `PSP_PUBLIC_ORIGIN=https://passport.stampr.eu`.
+Проверено след reload:
+
+- Без бекенд всеки адрес връща 503 „Pasport backend is not running.“.
+- С тестов слушател на порт 8000 файл се чете през `https://passport.stampr.eu` (200, с `X-Robots-Tag`). След спирането веднага става отново 503. `retry=0` спира 60-секундната пауза след неуспешна връзка, така че рестарт на uvicorn се хваща веднага.
+- Към бекенда стигат `Host: passport.stampr.eu`, `X-Forwarded-Proto: https` и `X-Forwarded-For`.
+- В лога няма IP, query и User-Agent (SPEC §8.5, N-01). Caddy има собствени логове.
+
+Пускане на бекенда (S0.4): `uvicorn pasport_server.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1`. Слуша на `127.0.0.1`, не на `0.0.0.0` (§10.4), защото и устройствата идват през публичния адрес. `PSP_PUBLIC_ORIGIN=https://passport.stampr.eu`.
+
+- **Лимитите по IP (§8.5):** клиент с публичен IP стига до uvicorn с истинския си адрес. Клиент от домашната мрежа излиза като хоста на Caddy, защото `RemoteIPTrustedProxy` не приема частни адреси, и всички такива клиенти делят един лимит. В залата това не важи.
+- **WS `/live`** иска `proxy_wstunnel`, който не е включен. Той е COULD, а MUST вариантът е периодично допитване.
+- **Промени по vhost-а:** `sudo apache2ctl configtest`, после `sudo systemctl reload apache2`. Reload, никога restart, защото Apache обслужва и други сайтове.
 
 ## Устройства и HTTPS
 
@@ -89,3 +98,45 @@ cd firmware && pio test -e native                    # тулчейнът веч
 - Веригата е: листов сертификат (ECDSA P-256) ← Let's Encrypt YE1 ← ISRG Root YE ← кръстосано ISRG Root X2 ← кръстосано ISRG Root X1. Caddy праща цялата верига. `openssl verify` само с ISRG Root X1 като котва минава, така че фърмуерът вгражда `~/passport-setup/tls/isrgrootx1.pem`.
 - Сертификатът е валиден до 2027-02-25. Caddy го подновява сам около 30 дни преди края. Котвата X1 издържа подновяването, докато Let's Encrypt пази кръстосания подпис.
 - Бюджетът от SPEC §7.7 (опашка 55 KB, I2S 16 KB) оставя място за TLS (около 40–50 KB).
+
+## Сериен тунел до платките (D-03, вариант C)
+
+Платките са на USB в лаптопа в залата. Сървърът ги вижда като `rfc2217://localhost:4000` (станцията) и `rfc2217://localhost:4001` (значката).
+
+```text
+ESP32 ─USB─ лаптоп: esp_rfc2217_server :4000 ── chisel client ══ wss://passport.stampr.eu/_tunnel ══ chisel server ── 127.0.0.1:4000 на сървъра
+```
+
+**Сървърът (готов на 2026-11-27):**
+
+- chisel 1.12.0 върви като systemd user service `pasport-tunnel` и слуша само на `127.0.0.1:8010`. Достъпът е с потребител `pasport` и парола, която знае Боян. Паролата е в `~/passport-setup/tunnel/`, извън репото.
+- Позволено е само `R:127.0.0.1:4000` и `R:127.0.0.1:4001`. Отказват се грешна парола, тунели към мрежата на сървъра, други портове и `0.0.0.0`. Всичко това е проверено.
+- Vhost-ът праща `/_tunnel` към chisel като WebSocket, преди правилото за `/`.
+- Проверено през публичния адрес: echo през тунела връща средно 4.7 ms и 256 KB за 0.12 s. Това е от домашната мрежа. През мобилни данни ще е повече и се мери с истинска платка.
+
+**Лаптопът (веднъж):**
+
+1. Драйвер за USB чипа на платката: CP210x или CH340. На Linux не трябва драйвер, но потребителят трябва да е в групата `dialout`.
+2. Python 3, после `pip install "esptool<5"`. Това дава `esptool.py` и `esp_rfc2217_server.py` (4.x, като на сървъра).
+3. chisel 1.12.0 от https://github.com/jpillora/chisel/releases/tag/v1.12.0: `windows_amd64.zip`, `darwin_arm64.gz` (Apple Silicon), `darwin_amd64.gz` или `linux_amd64.gz`.
+
+**Лаптопът (всеки път):**
+
+1. Включва се платката и се намира портът: Windows — Device Manager → Ports → `COMx`; macOS — `ls /dev/cu.usbserial* /dev/cu.wchusbserial*`; Linux — `ls /dev/ttyUSB*`.
+2. Терминал 1: `esp_rfc2217_server.py -p 4000 <порт>`. За втора платка: още един с `-p 4001`.
+3. Терминал 2: `chisel client --auth pasport:<парола> https://passport.stampr.eu/_tunnel R:127.0.0.1:4000:localhost:4000`. За втората платка се добавя `R:127.0.0.1:4001:localhost:4001`.
+
+**Сървърът (от S1.1 в `platformio.ini`):**
+
+```ini
+upload_port  = rfc2217://localhost:4000?ign_set_control
+monitor_port = rfc2217://localhost:4000?ign_set_control
+test_port    = rfc2217://localhost:4000?ign_set_control
+```
+
+Правила:
+
+- Един порт приема един клиент наведнъж. Мониторът тук и провизирането на лаптопа не вървят едновременно.
+- Провизирането върви на лаптопа (`root.key`, SPEC §5.1). Там `provision.py --port <порт>` работи директно, докато `esp_rfc2217_server` за тази платка е спрян.
+- Ако платката се извади и включи отново, `esp_rfc2217_server` се пуска наново (портът може да смени името си).
+- Резерва: PlatformIO на лаптопа (D-03, вариант A).

@@ -32,11 +32,18 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   §8 backend (env, DB schema, API) · §9 web apps · §10 repo + stack · §11 sprints S#.# / V#.# ·
   §12 tests + KAT vectors · §13 demo · §14 risks, open questions, glossary.
 - `docs/plan.md`: the original "План" tab. It is older than the spec, and the spec wins (SPEC §4.9 lists what changed).
-- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-04 and every contract change after H+3.
-  D-01 is decided: the app is served at https://passport.stampr.eu from this host. Devices use HTTPS over the
-  hotspot's mobile data, not LAN HTTP. This deviates from SPEC §2.3 and §7.6; the formats are unchanged.
+- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-05 and every contract change after H+3.
+  D-00: we build Pasport with Black Ball as its first module. D-01: the app is served at https://passport.stampr.eu
+  from this host; devices use HTTPS over the hotspot's mobile data, not LAN HTTP (deviates from SPEC §2.3 and §7.6;
+  formats unchanged). D-03: the boards are on USB at the laptop in the venue. Upload, on-board tests and the serial
+  monitor run from this server through an RFC 2217 tunnel (rfc2217://localhost:4000 station, :4001 badge; docs/setup.md).
+  Provisioning and root.key stay on the laptop. PlatformIO on the laptop is the fallback. D-04: @vitejs/plugin-react, @types/react, @types/react-dom, @types/qrcode are approved.
+  D-05: the hardware person owns the device firmware (src/common, src/station, src/badge, lib/pasport_core/wbgt,
+  gen_aweight.py, calibrate.py) and works with Codex/GPT through AGENTS.md. Boyan and Claude own lib/monocypher and
+  lib/pasport_core packet/cert/sha256/seal behind a C API header frozen at H+3. Do not write device application code
+  here unless Boyan asks.
 - `docs/setup.md`: the installed toolchain (Python 3.12 venv at `.venv`, PlatformIO in `~/.platformio`,
-  npm cache), the proposed version locks, the Apache proxy plan and the TLS root for the firmware.
+  npm cache), the proposed version locks, the applied Apache proxy and the TLS root for the firmware.
   Downloaded inputs (Monocypher 4.0.2, FreeTSA certs, TLS roots, license texts) are in `~/passport-setup/`.
 - `docs/research.md`: Tab 1 (idea scoring, business, competition, roast, sources). Every number on a slide
   comes from there, from the spec or from our own measurements.
@@ -54,7 +61,10 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
 - Q-01 (may we use this spec and its precomputed vectors?) stays open until the opening. If the answer is no,
   the vectors are computed on the spot with `make_vectors.py`.
 - Everything is written fresh at the event. Never read, copy or adapt code from other projects on this host.
-- Until the vhost proxies to uvicorn (docs/setup.md), Apache serves the repo root as passport.stampr.eu.
-  A local, gitignored `.htaccess` blocks everything except `index.html`. `secrets/`, `data/` and `.venv/`
-  must never be web-reachable. Apache here serves other sites too, so run `apache2ctl configtest`, then reload,
-  never restart.
+- `secrets/root.key` never exists on this host (SPEC §5.1). `provision.py init-root` (S0.2), `provision.py device`,
+  `calibrate.py` and `sim_badge.py --mic` run on the provisioning laptop that has the boards on USB (docs/decisions.md D-03).
+  Claude sessions here write that code but never run it.
+- passport.stampr.eu proxies everything to uvicorn on 127.0.0.1:8000; with no backend it answers 503
+  (docs/setup.md). Start it with `--host 127.0.0.1 --proxy-headers --forwarded-allow-ips 127.0.0.1`.
+  `secrets/`, `data/` and `.venv/` must never be web-reachable. Apache here serves other sites too, so run
+  `apache2ctl configtest`, then reload, never restart.
