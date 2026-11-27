@@ -122,6 +122,15 @@ class DeviceOptions:
     url: Optional[str] = None      # SETURL; defaults to the server URL
 
 
+NOMINAL_CAL_CDB = 12000  # INMP441: dB SPL = dBFS + 120.00 (SPEC §6.6, step 5 for --uncalibrated)
+
+
+def cal_cdb(o: DeviceOptions) -> int:
+    """The badge's cal_offset_cdb: --cal, or the nominal 12000 for --uncalibrated (never 0, which would put
+    every LAeq about 120 dB too low)."""
+    return NOMINAL_CAL_CDB if o.uncalibrated else (o.cal or 0)
+
+
 def check_options(o: DeviceOptions) -> None:
     if o.kind not in TYPES:
         raise ProvisionError("--type is station or badge")
@@ -159,7 +168,7 @@ def build_cert(o: DeviceOptions, device_pub: bytes, root_seed: bytes, issued_at:
     interval_s, time_scale = (10, 60) if o.demo else (60, 1)
     body = certs.cert_body(
         TYPES[o.kind], flags, device_pub, o.site if o.kind == "station" else "", issued_at,
-        interval_s, time_scale, (o.cal or 0) if o.kind == "badge" else 0, ed25519.public_key(root_seed),
+        interval_s, time_scale, cal_cdb(o) if o.kind == "badge" else 0, ed25519.public_key(root_seed),
     )
     return certs.sign_cert(body, root_seed)
 
@@ -307,7 +316,7 @@ def provision_device(o: DeviceOptions, root_seed: bytes, http, repo: Path = REPO
     cert = build_cert(o, device_pub, root_seed, int(now()))
     if dev is not None:
         if o.kind == "badge":
-            _expect_ok(dev, f"SETCAL {o.cal or 0}")
+            _expect_ok(dev, f"SETCAL {cal_cdb(o)}")
         _expect_ok(dev, "SETCERT " + cert.hex())
         _expect_ok(dev, "SETURL " + (o.url or str(http.base_url).rstrip("/")))
 

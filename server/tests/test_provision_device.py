@@ -130,6 +130,8 @@ def test_reprovision_keeps_the_key_and_replaces_the_certificate(server, tmp_path
     first = provision.provision_device(provision.DeviceOptions(kind="badge", demo=True, uncalibrated=True),
                                        ROOT_SEED, client, repo=tmp_path, dev=dev)
     assert certs.parse_cert(dev.cert).uncalibrated
+    assert certs.parse_cert(dev.cert).cal_offset_cdb == 12000  # SPEC §6.6 step 5, not 0
+    assert dev.cal == 12000
     second = provision.provision_device(provision.DeviceOptions(kind="badge", demo=True, cal=11870),
                                         ROOT_SEED, client, repo=tmp_path, dev=dev)
     assert second["device_id"] == first["device_id"]
