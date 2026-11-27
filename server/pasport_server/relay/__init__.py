@@ -83,6 +83,21 @@ def add_claim(body: ClaimIn, request: Request):
     return JSONResponse({"device_id": body.device_id}, status_code=201)
 
 
+@router.post("/admin/reset-demo", dependencies=[Depends(require_admin)])
+def reset_demo(request: Request):
+    """tools/demo_reset.sh (SPEC §8.6, §13.1): empties the inboxes (with their items) and the shares.
+    Claim codes stay, so the stickers still pair; registry.db is not touched."""
+    conn = _relay(request)
+    try:
+        items = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        inboxes = conn.execute("DELETE FROM inboxes").rowcount  # items go by ON DELETE CASCADE
+        shares = conn.execute("DELETE FROM shares").rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return {"inboxes": inboxes, "items": items, "shares": shares}
+
+
 @router.post("/pair", status_code=201)
 def pair(body: PairIn, request: Request):
     ip = request.client.host if request.client else "-"
