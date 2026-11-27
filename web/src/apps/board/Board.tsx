@@ -53,7 +53,7 @@ export default function Board() {
       {status && status.demo_offset_c !== 0 ? <Banner tone="warn">{t("board.offset", { c: num(status.demo_offset_c) })}</Banner> : null}
 
       {!fresh ? (
-        <main className="board-nodata" role="status" aria-live="polite">
+        <main className="board-nodata" aria-live="polite">
           <Status tone="grey" big>{noStations ? t("board.nodata.bankrupt") : t("status.grey")}</Status>
           {offline ? <p>{t("board.offline")}</p> : null}
           {age !== null && !noStations ? <p>{t("board.last", { s: age })}</p> : null}
