@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""T-22 (SPEC §12.3): no token, claim code or share key in any log; tsa_log holds hashes only.
+"""T-22 (SPEC §12.3): no token, claim code, share key or holder card in any log; tsa_log holds hashes only.
 
 Runs on the server, where the logs are.
 
@@ -31,7 +31,9 @@ import httpx
 REPO = Path(__file__).resolve().parent.parent
 FILES = [Path("/var/log/apache2/passport_access.log"), Path("/var/log/apache2/passport_error.log"),
          Path("/var/log/mosquitto/mosquitto.log")]
-NAMES = ["authorization:", "bearer ", "claim_code", "inbox_token", "delete_token", "x-delete-token", "psp_admin_token"]
+# "psph1." is the holder card (SPEC v1.1): it carries the holder's name and salt and is never logged
+NAMES = ["authorization:", "bearer ", "claim_code", "inbox_token", "delete_token", "x-delete-token", "psp_admin_token",
+         "psph1."]
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 THROWAWAY_DEVICE = "ffffffffffff7e22"  # not a real device; its claim row is removed at the end
 TSA_LOG_COLUMNS = ["id", "digest", "tsa", "ok", "gen_time", "created_at"]

@@ -97,6 +97,7 @@ PSPH1.<att base64url>.<salt base64url>.<name UTF-8 base64url>
 - `GET /v1/registry/holders/{badge_id}`: `{att}` или 404. За одит. Портфейлът не зависи от него.
 - `provision.py holder --badge --name --issuer`: DEMO се взима от сертификата на значката. Не печата име, сол и текста на картата.
 - Картата се печата с DejaVu Sans (има кирилица). Без такъв шрифт Pillow показва квадратчета.
+- `tools/preflight.py` дава WARN за значка без карта в `registry`. `tools/check_logs.py` (T-22) търси `psph1.` в логовете: текстът на картата носи името и солта и никога не се логва.
 
 ---
 
@@ -167,6 +168,8 @@ E-14 оцветява в червено само дните с тази знач
 | T-26 | `web/test/holder.test.ts` | стъпка j: W-15, W-16, грешно име, E-14, DEMO, два записа, W-14 и прагът от 300 s |
 | T-27 | `server/tests/test_api.py`, `test_provision_holder.py` | `registry/holders` 201/400/409, в базата няма име и сол; CLI не печата име и сол |
 | T-28 | `web/test/wallet.test.ts` | портфейлът приема картата и слага в споделянето удостоверението и солта, без името |
+| T-22 | `tools/check_logs.py` | текстът на картата (`psph1.`) не е в логовете |
+| preflight | `server/tests/test_preflight.py` | значка без карта → WARN, с карта → PASS |
 | E2E | `tools/e2e.sh` | картата в портфейла; при лекаря жълто до въвеждане на имената, грешно име остава жълто, правилното дава зелено |
 
 ---

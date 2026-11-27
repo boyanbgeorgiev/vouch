@@ -29,7 +29,7 @@ SPEC §3 (hardware and pins), §4.1–4.3 (formats, read-only for you), §5.1–
 §7 (firmware), §8.3 (API), §12.2 (numeric vectors), and spec/mqtt.md (the MQTT contract). Wiring and bench tests: hardware/GUIDE.md.
 
 ## Hard rules
-1. Never change D-01..D-08 layouts, context strings (PASPORT1, PSPRTCRT) or reason codes.
+1. Never change D-01..D-09 layouts, context strings (PASPORT1, PSPRTCRT, PSPHOLD1, PSPHCOM1) or reason codes.
 2. Monocypher: only `crypto_ed25519_*` from optional/monocypher-ed25519. Never `crypto_eddsa_*` (BLAKE2b, incompatible).
 3. Never log or print seeds, the root key, claim codes, Wi-Fi passwords or badge values. Packet hex only with
    `-DPSP_DEBUG`. Never record, store or send audio: only the numbers from A-07 leave the badge.

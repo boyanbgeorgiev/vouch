@@ -25,6 +25,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "server"))
 
 from pasport_server.core import cert as certs  # noqa: E402
+from pasport_server.core import holder  # noqa: E402
 from pasport_server.core import packet as packets  # noqa: E402
 
 DEFAULT_SERVER = "https://passport.stampr.eu"
@@ -32,6 +33,7 @@ DEMO_TEAMS = 3
 
 MANUAL = [
     "T−6 h: the wallet has at least 3 closed demo days marked „Печат ✓“ (S3.6, rehearsals)",
+    "T−6 h: the holder card was scanned in the wallet BEFORE those days (else W-15/W-14); the name for the doctor is on the slide",
     "T−60: laptop on power; this check passes",
     "T−45: tools/demo_reset.sh; hotspot on 2.4 GHz; station and badge LEDs show „working“",
     "T−30: board on the second screen; wallet paired, shift started at the station (heavy, acclimatized, work), sync green",
@@ -114,6 +116,19 @@ def check_devices(http) -> List[Result]:
             flags = ["DEMO" if c.demo else "REAL", *(["UNCALIBRATED"] if c.uncalibrated else [])]
             parts.append(f"{d['device_id']} ({d['label'] or '-'}, {', '.join(flags)})")
         out.append(Result("PASS", f"registry: {kind}", "; ".join(parts)))
+    # SPEC v1.1: without a holder card every day of that badge is yellow (W-15) on the doctor's page
+    held, missing = [], []
+    for d in (d for d in devices if d["type"] == 2):
+        r = http.get(f"/v1/registry/holders/{d['device_id']}")
+        if r.status_code == 200:
+            held.append(f"{d['device_id']} ({holder.parse_att(bytes.fromhex(r.json()['att'])).issuer})")
+        else:
+            missing.append(d["device_id"])
+    if missing:
+        out.append(Result("WARN", "registry: holder cards", f"none for {', '.join(missing)}: the doctor sees W-15 "
+                          "(provision.py holder)" + (f"; with a card: {'; '.join(held)}" if held else "")))
+    elif held:
+        out.append(Result("PASS", "registry: holder cards", "; ".join(held)))
     return out
 
 

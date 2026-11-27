@@ -61,11 +61,16 @@ def test_a_reset_demo_with_a_hot_station_passes(app, tmp_path):
     assert app.post("/v1/site/admin/reset-demo", headers=ADMIN).status_code == 200
     assert app.post("/v1/site/packets", content=bytes.fromhex(KAT["packets"]["P2"]["hex"]),
                     headers={"Content-Type": "application/octet-stream"}).status_code == 200
-    results = run(app, kat_repo(tmp_path))
+    repo = kat_repo(tmp_path)
+    # SPEC v1.1: a badge without a holder card warns, with one it passes
+    assert by_name(run(app, repo))["registry: holder cards"].level == "WARN"
+    assert app.post("/v1/registry/holders", json={"att": KAT["d09"]["att"]}, headers=ADMIN).status_code == 201
+    results = run(app, repo)
     levels = {r.name: r.level for r in results}
     assert all(level == "PASS" for level in levels.values()), levels
     detail = by_name(results)
     assert "DEMO" in detail["registry: badge"].detail and "SIM" in detail["registry: badge"].detail
+    assert "SYNDDEMO" in detail["registry: holder cards"].detail
     assert detail["board: WBGT"].detail.startswith("31.")
 
 

@@ -5,7 +5,7 @@ If the spec is unclear: write TODO(SPEC): <question>, choose the simpler option 
 
 ## Hard rules
 1. Read SPEC §4 (formats), §5 (crypto), §6 (algorithms) before touching any core/ code.
-2. Never change D-01..D-08 layouts, context strings (PASPORT1, PSPRTCRT), Merkle leaf order or reason codes
+2. Never change D-01..D-09 layouts, context strings (PASPORT1, PSPRTCRT, PSPHOLD1, PSPHCOM1), Merkle leaf order or reason codes
    without a spec version bump and new vectors.
 3. Crypto is test-first: every core function passes spec/vectors.json in C (native), Python and TypeScript.
 4. Monocypher: only crypto_ed25519_* from optional/monocypher-ed25519. Never crypto_eddsa_* (BLAKE2b, incompatible).
@@ -32,7 +32,9 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   §8 backend (env, DB schema, API) · §9 web apps · §10 repo + stack · §11 sprints S#.# / V#.# ·
   §12 tests + KAT vectors · §13 demo · §14 risks, open questions, glossary.
 - `docs/plan.md`: the original "План" tab. It is older than the spec, and the spec wins (SPEC §4.9 lists what changed).
-- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-06 and every contract change after H+3.
+- `docs/spec-addendum-holder.md`: SPEC v1.1, the badge holder (D-09 attestation signed by the root, `holders` in D-04,
+  K-06 step j, codes E-14, W-14..W-16, I-03). The share never carries the name: the doctor types it on /v.
+- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-09 and every contract change after H+3.
   D-00: we build Pasport with Black Ball as its first module. D-01: the app is served at https://passport.stampr.eu
   from this host; devices use HTTPS over the hotspot's mobile data, not LAN HTTP (deviates from SPEC §2.3 and §7.6;
   formats unchanged). D-03: the boards are on USB at the laptop in the venue. Upload, on-board tests and the serial

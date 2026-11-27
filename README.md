@@ -17,6 +17,7 @@
 
 - **Цялост.** Стойностите са от издадено устройство и не са променяни след измерването: подписите на устройствата, сертификатите от независим издател и коренът на Мъркъл на деня.
 - **Време.** Записите са съществували не по-късно от часа на печата: RFC 3161 от FreeTSA или DigiCert. Печатът се проверява и в браузъра.
+- **Носител.** Синдикатът е удостоверил на кого е дадена значката (D-09, SPEC v1.1). Лекарят пише трите имена от личната карта и браузърът ги сравнява; името не е на сървъра и не е във връзката. Не доказваме, че точно този човек я е носил всеки ден.
 - **Място — не.** Мястото е декларирано, не е доказано (I-01). Натоварването и облеклото са декларация на работника (I-02).
 - Измерването не е сертифицирано и не е медицински съвет. Демо режимът (1 минута = 1 час) е обявен навсякъде с банер.
 
@@ -30,7 +31,7 @@
 
 - **site** е на работодателя: публичните данни на станцията.
 - **relay** е на синдикат или НПО: доставя данните от значката до телефона и ги трие след потвърждение или след 72 h. Пази криптирани споделяния, без ключа.
-- **registry** е на независимия издател: сертификатите на устройствата.
+- **registry** е на независимия издател: сертификатите на устройствата и удостоверенията за носител (без имена).
 
 „Фалит“ изтрива само базата на site. Паспортът и проверката продължават да работят.
 
@@ -50,8 +51,9 @@
 
 | Документ | Какво е |
 | --- | --- |
-| [spec/SPEC.md](spec/SPEC.md) | Техническа спецификация v1, единственият източник на истина |
-| [docs/decisions.md](docs/decisions.md) | Отговорите на Q-01…Q-07 и решенията D-00…D-07, включително отклоненията от спецификацията |
+| [spec/SPEC.md](spec/SPEC.md) | Техническа спецификация v1.1, единственият източник на истина |
+| [docs/spec-addendum-holder.md](docs/spec-addendum-holder.md) | v1.1: носител на значката — формат D-09, проверка, модел на заплахите |
+| [docs/decisions.md](docs/decisions.md) | Отговорите на Q-01…Q-07 и решенията D-00…D-09, включително отклоненията от спецификацията |
 | [docs/setup.md](docs/setup.md) | Сървърът, брокерът, тунелът, пускането на хардуера и демото на живия сайт |
 | [docs/research.md](docs/research.md) | Проучването: идеите, бизнесът, конкуренцията, източниците |
 | [hardware/GUIDE.md](hardware/GUIDE.md) | Части, свързване, сглобяване, тестове HT-01…HT-14 |
@@ -85,6 +87,7 @@ cd server && PSP_ADMIN_TOKEN=$(openssl rand -hex 32) PSP_PUBLIC_ORIGIN=https://<
 
 - Променливите на средата са в SPEC §8.1. MQTT абонатът се включва с `PSP_MQTT_HOST`, `PSP_MQTT_PORT`, `PSP_MQTT_USER` и `PSP_MQTT_PASSWORD` (D-06).
 - Устройствата и симулаторите: `provision.py device …`, `sim_station.py`, `sim_badge.py` (виж `--help`).
+- Картата на носителя, след проверка на личната карта: `provision.py holder --badge <device_id> --name "<трите имена>" --issuer <код>` (на лаптопа с `secrets/root.key`).
 - Преди всяка репетиция: `PSP_ADMIN_TOKEN=… tools/demo_reset.sh https://<адрес>`.
 
 ## Писано на място и чуждо
@@ -159,7 +162,7 @@ A worker owns a signed, lifelong record of their exposure to noise and heat. **B
 
 **Live:** https://passport.stampr.eu: `/wallet` (worker), `/board` (foreman), `/v` (the check, opened from the worker's QR), `/site` (employer, with the "bankruptcy" button).
 
-**What is proven:** integrity (device signatures, certificates from an independent issuer, the day's Merkle root) and time (RFC 3161 from FreeTSA or DigiCert, also checked in the browser). **Not proven:** the place, which is declared (I-01). Workload and clothing are the worker's own declaration (I-02). The measurement is not certified and is not medical advice. Demo mode (1 minute = 1 hour) is bannered everywhere.
+**What is proven:** integrity (device signatures, certificates from an independent issuer, the day's Merkle root) and time (RFC 3161 from FreeTSA or DigiCert, also checked in the browser). **Holder (SPEC v1.1):** a union attests whom the badge was handed to (D-09); the doctor types the full name from the identity card and the browser compares it, the name is on no server and not in the link. **Not proven:** that this person wore the badge every day, and the place, which is declared (I-01). Workload and clothing are the worker's own declaration (I-02). The measurement is not certified and is not medical advice. Demo mode (1 minute = 1 hour) is bannered everywhere.
 
 **Architecture:** devices publish signed packets over MQTT/WSS. One process serves three services with separate SQLite files: *site* (employer: the station's public data), *relay* (a union or NGO: delivers badge data to the phone and deletes it after acknowledgement or 72 h, keeps encrypted shares without the key), and *registry* (independent issuer: device certificates). "Bankruptcy" deletes only the site database; passports and checks keep working. Details: [spec/SPEC.md](spec/SPEC.md) and [spec/mqtt.md](spec/mqtt.md).
 
