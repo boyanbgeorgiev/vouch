@@ -24,3 +24,38 @@ describe("RFC 3161 token", () => {
     expect(() => parseTimeStampResp(der.slice(0, 200))).toThrow();
   });
 });
+
+import DIGI from "./fixtures/digicert_mth_P1_P2_B1.json";
+import { verifyTokenSignature } from "../src/core/tsa";
+import { TSA_ROOTS } from "../src/core/tsa_roots";
+
+describe("F-28 token signature and chain in the browser", () => {
+  const free = base64UrlToBytes(TSA.tsr);
+  const digi = base64UrlToBytes(DIGI.tsr);
+
+  it("accepts real FreeTSA and DigiCert tokens against the embedded roots", async () => {
+    expect(await verifyTokenSignature(free)).toBe(true);
+    expect(await verifyTokenSignature(digi)).toBe(true);
+    expect(bytesToHex(parseTimeStampResp(digi).imprint)).toBe(DIGI.hash);
+  });
+
+  it("refuses another root, a changed signature and a changed TSTInfo", async () => {
+    expect(await verifyTokenSignature(free, TSA_ROOTS.filter((r) => r.tsa !== "freetsa"))).toBe(false);
+    expect(await verifyTokenSignature(free, [])).toBe(false);
+    const sig = free.slice();
+    sig[sig.length - 20] = sig[sig.length - 20]! ^ 1;
+    expect(await verifyTokenSignature(sig)).toBe(false);
+    // a byte inside the signed TSTInfo: find the imprint and change the byte after it
+    const hex = bytesToHex(free);
+    const at = hex.indexOf(TSA.hash) / 2 + 40;
+    const body = free.slice();
+    body[at] = body[at]! ^ 1;
+    expect(await verifyTokenSignature(body)).toBe(false);
+    expect(await verifyTokenSignature(new Uint8Array([1, 2, 3]))).toBe(false);
+  });
+
+  it("concurrent checks do not disturb each other", async () => {
+    const results = await Promise.all([verifyTokenSignature(free), verifyTokenSignature(digi, []), verifyTokenSignature(digi)]);
+    expect(results).toEqual([true, false, true]);
+  });
+});

@@ -7,6 +7,7 @@ import { ERROR_CODES, INFO_CODES, type ErrorCode, type ReasonCode, WARNING_CODES
 import { dayOrder, mth, verifyInclusion } from "./merkle";
 import { PACKET_LEN } from "./packet";
 import { dayQuality } from "./quality";
+import { type DaySummary, summarizeDay } from "./summary";
 import { OID_SHA256, parseTimeStampResp, type TimestampInfo } from "./tsa";
 import { verifyPacket } from "./verify";
 
@@ -72,6 +73,8 @@ export interface VerifyBundleOptions {
   quality?: (facts: DayFacts) => WarningCode[];
   /** token reader; tests replace it */
   parseToken?: (der: Uint8Array) => TimestampInfo;
+  /** called after each day, for the progress bar (N-05) */
+  onProgress?: (done: number, total: number) => void;
 }
 
 export type DayStatus = "green" | "yellow" | "red";
@@ -95,6 +98,20 @@ export interface DayResult {
   tsaNames: string[];
   /** the worker's declaration, shown with the label "declared"; it is not signed */
   declared: Declaration | null;
+  /** A-09 over the packets that passed K-02; null when the day could not be read at all */
+  summary: DaySummary | null;
+  /** devices whose packets are in the day */
+  devices: DayDevice[];
+  /** packets that passed K-02 */
+  validCount: number;
+}
+
+export interface DayDevice {
+  deviceId: string;
+  type: number;
+  siteCode: string;
+  demo: boolean;
+  uncalibrated: boolean;
 }
 
 export interface BundleResult {
@@ -155,6 +172,9 @@ function dayShell(day: BundleDay): Omit<DayResult, "status" | "codes"> {
     genTime: null,
     tsaNames: [],
     declared: day.decl && typeof day.decl === "object" ? day.decl : null,
+    summary: null,
+    devices: [],
+    validCount: 0,
   };
 }
 
@@ -193,7 +213,10 @@ export async function verifyBundle(json: string, opts: VerifyBundleOptions): Pro
   }
 
   const days: DayResult[] = [];
-  for (const day of bundle.days) days.push(await verifyDay(day, certs, opts));
+  for (const day of bundle.days) {
+    days.push(await verifyDay(day, certs, opts));
+    opts.onProgress?.(days.length, bundle.days.length);
+  }
   return { codes: [], demo, created, note, days };
 }
 
@@ -285,8 +308,16 @@ async function verifyDay(day: BundleDay, certs: ReadonlyMap<string, Uint8Array>,
     if (genTime - day.t_end > 172800) codes.push("W-12");
   }
 
-  // g. quality (A-05)
-  codes.push(...(opts.quality ?? dayQuality)({ day, validPackets: valid, certs }));
+  // g. quality (A-05), and the A-09 summary for the card
+  const facts: DayFacts = { day, validPackets: valid, certs };
+  codes.push(...(opts.quality ?? dayQuality)(facts));
+  result.summary = summarizeDay(facts);
+  result.validCount = valid.length;
+  const ids = new Set(valid.map((p) => bytesToHex(p.slice(2, 10))));
+  result.devices = [...ids].sort().map((id) => {
+    const c = parseCert(certs.get(id)!);
+    return { deviceId: id, type: c.deviceType, siteCode: c.siteCode, demo: c.demo, uncalibrated: c.uncalibrated };
+  });
 
   // i. status
   const sorted = sortCodes(codes);
