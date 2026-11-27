@@ -20,6 +20,20 @@ export function compareBytes(a: Uint8Array, b: Uint8Array): number {
   return a.length - b.length;
 }
 
+/** base64url without padding (SPEC §0) to bytes. Throws on characters outside the alphabet. */
+export function base64UrlToBytes(s: string): Uint8Array {
+  if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error("not base64url");
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+export function bytesToBase64Url(u: Uint8Array): string {
+  let bin = "";
+  for (const b of u) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 /** A fresh little-endian view over the bytes of `u`. */
 export function view(u: Uint8Array): DataView {
   return new DataView(u.buffer, u.byteOffset, u.byteLength);
