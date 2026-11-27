@@ -57,6 +57,11 @@ def main() -> int:
         print(f"badge {device_id.hex()} interval {interval} s, sending to {args.mqtt or args.server}"
               + (" (microphone; the first interval is dropped)" if mic else ""), flush=True)
         sent = 0
+        if not mic and not args.tamper:
+            # An instance stopped a moment ago may already have sent the last closed interval, with another
+            # --laeq or another station packet in linked_hash: the same counter with other bytes is E-09 and a
+            # red day. Starting one interval later never repeats a counter.
+            simlib.wait_for_next_boundary(interval)
         try:
             while True:
                 if mic:
