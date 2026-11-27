@@ -2,6 +2,7 @@
 secrets/
 data/
 firmware/include/secrets.h
+stickers/
 .env
 
 # build and tool output
