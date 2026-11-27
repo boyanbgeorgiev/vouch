@@ -4,7 +4,9 @@
   "stations": [
     {
       "station_id": "862c8b12ca89eda3",
-      "label": "Бургас-1"
+      "label": "Бургас-1",
+      "packets": 96,
+      "last_time": 1795860040
     }
   ],
   "demo_offset_c": 0

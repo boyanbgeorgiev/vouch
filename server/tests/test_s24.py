@@ -149,7 +149,8 @@ def test_json_body_limit(env):
 def test_reset_demo_and_status(demo, now):
     client, _ = demo
     info = client.get("/v1/site/info").json()
-    assert info["stations"] == [{"station_id": STATION_ID, "label": "station"}] and info["site_code"] == "BURGAS01"
+    assert info["stations"] == [{"station_id": STATION_ID, "label": "station", "packets": 0, "last_time": None}]
+    assert info["site_code"] == "BURGAS01"
     assert {t["team_id"]: t["state"] for t in client.get("/v1/site/status").json()["teams"]} == {
         "a": "GREY", "b": "GREY", "c": "GREY"}
 

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// /board — the foreman's screen (SPEC §9.5, F-25). Teams, never people. No data is GREY, never GREEN.
+import { useEffect, useState } from "react";
+import { api, type SiteInfoDto, type SiteStatusDto, type TeamStatusDto } from "../../api";
+import { useI18n } from "../../i18n";
+import { Banner, heatTone, LangSwitch, Status } from "../../ui/ui";
+
+const WORKLOAD_ICON: Record<string, string> = { rest: "○", light: "◔", moderate: "◑", heavy: "◕", very_heavy: "●" };
+
+export default function Board() {
+  const { t, num, time } = useI18n();
+  const [status, setStatus] = useState<SiteStatusDto | null>(null);
+  const [info, setInfo] = useState<SiteInfoDto | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    let alive = true;
+    // status and info together, so that "no stations" after a bankruptcy shows in the same refresh
+    const pull = async () => {
+      try {
+        const [s, i] = await Promise.all([api.siteStatus(), api.siteInfo()]);
+        if (!alive) return;
+        setStatus(s);
+        setInfo(i);
+        setOffline(false);
+      } catch {
+        if (alive) setOffline(true);
+      }
+    };
+    pull();
+    const a = setInterval(pull, 2000);
+    const c = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => {
+      alive = false;
+      clearInterval(a);
+      clearInterval(c);
+    };
+  }, []);
+
+  const fresh = !offline && !!status?.station?.fresh && status.wbgt5 !== null;
+  const noStations = !!info && info.stations.length === 0;
+  const age = status?.station ? Math.max(0, now - status.station.last_time) : null;
+
+  return (
+    <div className={`board ${fresh ? "" : "board-grey"}`}>
+      <header className="board-top">
+        <h1>{info?.name ?? t("board.title")}</h1>
+        <div className="board-clock" aria-label={t("board.clock")}>{time(now)}</div>
+        <LangSwitch />
+      </header>
+      {status?.demo ? <Banner tone="demo">{t("code.W-01")}</Banner> : null}
+      {status && status.demo_offset_c !== 0 ? <Banner tone="warn">{t("board.offset", { c: num(status.demo_offset_c) })}</Banner> : null}
+
+      {!fresh ? (
+        <main className="board-nodata" role="status" aria-live="polite">
+          <Status tone="grey" big>{noStations ? t("board.nodata.bankrupt") : t("status.grey")}</Status>
+          {offline ? <p>{t("board.offline")}</p> : null}
+          {age !== null && !noStations ? <p>{t("board.last", { s: age })}</p> : null}
+        </main>
+      ) : (
+        <main className="board-main">
+          <section className="board-wbgt" aria-live="polite">
+            <div className="wbgt-value">{num(status!.wbgt5! + status!.demo_offset_c)}</div>
+            <div className="wbgt-unit">°C WBGT</div>
+            <p className="muted">{status!.station!.label} · {t("board.last", { s: age ?? 0 })}</p>
+          </section>
+          <section className="board-teams" aria-live="polite">
+            {status!.teams.length === 0 ? <p className="muted">{t("board.noteams")}</p> : null}
+            {status!.teams.map((team) => <TeamRow key={team.team_id} team={team} />)}
+          </section>
+        </main>
+      )}
+      <footer className="board-foot">{t("board.foot")} · {t("common.disclaimer")}</footer>
+    </div>
+  );
+}
+
+function TeamRow({ team }: { team: TeamStatusDto }) {
+  const { t } = useI18n();
+  const tone = heatTone(team.state);
+  return (
+    <article className={`team tone-bg-${tone}`}>
+      <div className="team-name">
+        <span className="team-icon" aria-hidden="true">{WORKLOAD_ICON[team.workload] ?? "○"}</span>
+        <div>
+          <strong>{team.name}</strong>
+          <span className="team-sub">
+            {t(`workload.${team.workload}`)} · {t(team.acclimatized ? "decl.acclimatized" : "decl.unacclimatized")}
+          </span>
+        </div>
+      </div>
+      <div className="team-state">
+        <Status tone={tone} big>{t(team.message_key)}</Status>
+        {team.state === "RED" && team.work_min !== null ? (
+          <p className="team-regime">
+            {t("board.regime", { work: team.work_min, rest: team.rest_min ?? 0 })}
+            {team.phase ? <strong> · {t(team.phase === "WORK" ? "board.phase.work" : "board.phase.rest", { min: team.phase_left_min ?? 0 })}</strong> : null}
+          </p>
+        ) : null}
+      </div>
+    </article>
+  );
+}

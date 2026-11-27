@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// /wallet — the worker's passport (SPEC §9.4). First run and pairing, then four tabs.
+import { useState } from "react";
+import { useI18n } from "../../i18n";
+import { Banner, Card, Disclaimer, LangSwitch } from "../../ui/ui";
+import { pairBadge, parseBadgeSticker } from "./logic";
+import { Passport } from "./Passport";
+import { Scanner } from "./Scanner";
+import { Settings } from "./Settings";
+import { Share } from "./Share";
+import { Today } from "./Today";
+import { useWallet, WalletProvider } from "./useWallet";
+
+type Tab = "today" | "passport" | "share" | "settings";
+const TABS: { id: Tab; icon: string }[] = [
+  { id: "today", icon: "◉" },
+  { id: "passport", icon: "▤" },
+  { id: "share", icon: "⇪" },
+  { id: "settings", icon: "⚙" },
+];
+
+export default function Wallet() {
+  const { t } = useI18n();
+  return (
+    <WalletProvider fallback={<p className="page" role="status">{t("common.loading")}</p>} failed={<div className="page"><Banner tone="error">{t("wallet.error.storage")}</Banner></div>}>
+      <Shell />
+    </WalletProvider>
+  );
+}
+
+function Shell() {
+  const { t } = useI18n();
+  const { today, online } = useWallet();
+  const [tab, setTab] = useState<Tab>("today");
+  if (!today.paired) return <Onboarding />;
+  return (
+    <div className="page page-wallet">
+      <header className="top">
+        <h1>{t(`wallet.tab.${tab}`)}</h1>
+        <LangSwitch />
+      </header>
+      {today.demo ? <Banner tone="demo">{t("code.W-01")}</Banner> : null}
+      {!online ? <Banner tone="warn">{t("wallet.offline")}</Banner> : null}
+      <main>
+        {tab === "today" ? <Today /> : null}
+        {tab === "passport" ? <Passport /> : null}
+        {tab === "share" ? <Share /> : null}
+        {tab === "settings" ? <Settings /> : null}
+        <Disclaimer />
+      </main>
+      <nav className="tabs" aria-label={t("wallet.nav")}>
+        {TABS.map(({ id, icon }) => (
+          <button key={id} type="button" className={id === tab ? "tab tab-on" : "tab"} aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)}>
+            <span aria-hidden="true">{icon}</span>
+            {t(`wallet.tab.${id}`)}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function Onboarding() {
+  const { t } = useI18n();
+  const [pairing, setPairing] = useState(false);
+  if (pairing) return <Pair onBack={() => setPairing(false)} />;
+  return (
+    <div className="page page-wallet">
+      <header className="top">
+        <h1>{t("app.title")}</h1>
+        <LangSwitch />
+      </header>
+      <main>
+        {(["yours", "public", "choice"] as const).map((k) => (
+          <Card key={k} title={t(`onb.${k}.title`)}>
+            <p>{t(`onb.${k}.text`)}</p>
+          </Card>
+        ))}
+        <button type="button" className="btn btn-primary btn-huge" onClick={() => setPairing(true)}>{t("onb.pair")}</button>
+        <Disclaimer />
+      </main>
+    </div>
+  );
+}
+
+function Pair({ onBack }: { onBack: () => void }) {
+  const { t } = useI18n();
+  const { run } = useWallet();
+  const [deviceId, setDeviceId] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const pair = async (id: string, claim: string) => {
+    setBusy(true);
+    setError(await run((deps) => pairBadge(deps, id.trim().toLowerCase(), claim)));
+    setBusy(false);
+  };
+  const onScan = (text: string) => {
+    const s = parseBadgeSticker(text);
+    if (!s) {
+      setError("not_badge_sticker");
+      return false;
+    }
+    void pair(s.deviceId, s.claimCode);
+    return true;
+  };
+
+  return (
+    <div className="page page-wallet">
+      <header className="top">
+        <h1>{t("pair.title")}</h1>
+        <button type="button" className="btn" onClick={onBack}>{t("common.back")}</button>
+      </header>
+      <main>
+        {error ? <Banner tone="error">{t(`wallet.error.${error}`)}</Banner> : null}
+        <Card title={t("pair.scan")}>
+          <Scanner onText={onScan} hint={t("pair.scan.hint")} />
+        </Card>
+        <Card title={t("pair.manual")}>
+          <form onSubmit={(e) => { e.preventDefault(); void pair(deviceId, code); }}>
+            <label>{t("pair.device_id")}
+              <input value={deviceId} onChange={(e) => setDeviceId(e.target.value)} inputMode="text" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={16} placeholder="ab7576fc3cbd3688" required pattern="[0-9a-fA-F]{16}" />
+            </label>
+            <label>{t("pair.code")}
+              <input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={14} placeholder="XXXX-XXXX-XXXX" required />
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t("common.loading") : t("onb.pair")}</button>
+          </form>
+        </Card>
+        <p className="muted">{t("pair.install")}</p>
+      </main>
+    </div>
+  );
+}

@@ -95,11 +95,16 @@ def info(request: Request):
     settings = request.app.state.settings
     conn = _site(request)
     try:
-        rows = conn.execute("SELECT station_id, label FROM stations ORDER BY station_id").fetchall()
+        # packets and last_time are for the site view (F-30); TODO(SPEC): §8.3 lists only station_id and label
+        rows = conn.execute(
+            "SELECT s.station_id, s.label, (SELECT COUNT(*) FROM packets p WHERE p.device_id = s.station_id), "
+            "(SELECT MAX(t) FROM packets p WHERE p.device_id = s.station_id) FROM stations s ORDER BY s.station_id"
+        ).fetchall()
     finally:
         conn.close()
     return {"site_code": settings.site_code, "name": settings.site_name,
-            "stations": [{"station_id": r[0], "label": r[1]} for r in rows], "demo_offset_c": settings.demo_offset_c}
+            "stations": [{"station_id": r[0], "label": r[1], "packets": r[2], "last_time": r[3]} for r in rows],
+            "demo_offset_c": settings.demo_offset_c}
 
 
 @router.get("/stations/{station_id}/latest")
