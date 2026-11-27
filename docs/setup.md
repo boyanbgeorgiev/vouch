@@ -124,7 +124,7 @@ ESP32 ─USB─ лаптоп: esp_rfc2217_server :4000 ── chisel client ═�
 
 1. Включва се платката и се намира портът: Windows — Device Manager → Ports → `COMx`; macOS — `ls /dev/cu.usbserial* /dev/cu.wchusbserial*`; Linux — `ls /dev/ttyUSB*`.
 2. Терминал 1: `esp_rfc2217_server.py -p 4000 <порт>`. За втора платка: още един с `-p 4001`.
-3. Терминал 2: `chisel client --auth pasport:<парола> https://passport.stampr.eu/_tunnel R:127.0.0.1:4000:localhost:4000`. За втората платка се добавя `R:127.0.0.1:4001:localhost:4001`.
+3. Терминал 2: `chisel client --auth pasport:<парола> https://passport.stampr.eu/_tunnel R:127.0.0.1:4000:localhost:4000`. Готовата команда с паролата е в `~/passport-setup/laptop-secrets.txt` на сървъра (права 600). Паролата е сменена на 2026-11-27 с генерирана. За втората платка се добавя `R:127.0.0.1:4001:localhost:4001`.
 
 **Сървърът (от S1.1 в `platformio.ini`):**
 
@@ -140,3 +140,38 @@ test_port    = rfc2217://localhost:4000?ign_set_control
 - Провизирането върви на лаптопа (`root.key`, SPEC §5.1). Там `provision.py --port <порт>` работи директно, докато `esp_rfc2217_server` за тази платка е спрян.
 - Ако платката се извади и включи отново, `esp_rfc2217_server` се пуска наново (портът може да смени името си).
 - Резерва: PlatformIO на лаптопа (D-03, вариант A).
+
+## MQTT брокер (D-06)
+
+Темите, ACL-ът и форматът на съобщенията са в [spec/mqtt.md](../spec/mqtt.md). Тук е само как е пуснат брокерът.
+
+**Какво има (2026-11-27):**
+
+- Mosquitto 2.0.11 от apt, системен сервиз `mosquitto`. Настройките са в `/etc/mosquitto/conf.d/pasport.conf`, потребителите в `/etc/mosquitto/pasport.passwd` (хеширани), правата в `/etc/mosquitto/pasport.acl` (буквално по spec/mqtt.md §6).
+- Без анонимен достъп. `message_size_limit 8192`, `persistent_client_expiration 3d`.
+- Слушатели:
+  - TCP 1883 само на `127.0.0.1`, за бекенда;
+  - WebSocket 9001 за пътя `/mqtt` във vhost-а, който е преди правилото за `/`.
+  - Mosquitto 2.0.11 връзва WebSocket слушателя на всички интерфейси въпреки адреса. Пази го ufw: входящото е забранено по подразбиране и няма правило за 9001.
+- Паролите не са в репото:
+  - на бекенда (`pasport-server`) е в env файла на сървъра (`PSP_MQTT_HOST`, `PSP_MQTT_PORT`, `PSP_MQTT_USER`, `PSP_MQTT_PASSWORD`);
+  - на устройствата (`pasport-device`) е в `~/passport-setup/laptop-secrets.txt` и отива в `firmware/include/secrets.h`.
+
+**Проверено през публичния адрес (13 от 13):**
+
+- пакетите стигат до сървъра байт по байт, както на станцията, така и на значката (32 × 214 B);
+- потвърждението стига до `.../ack`;
+- статусът е retained, а LWT `{"online":false}` се публикува при внезапно прекъсване;
+- устройство не може да пише под чуждо id и не може да чете чужди теми;
+- грешна парола и анонимен достъп се отказват;
+- 8192 B минават, 8193 B се изхвърлят.
+
+Пътят устройство → сървър → потвърждение → устройство е около 95 ms от домашната мрежа. През мобилни данни ще е повече.
+
+**Поддръжка:**
+
+```bash
+sudo systemctl restart mosquitto                # само брокера; Apache не се пипа
+sudo tail -f /var/log/mosquitto/mosquitto.log   # връзки и грешки; съдържанието не се логва
+mosquitto_sub -h 127.0.0.1 -u pasport-server -P "$PSP_MQTT_PASSWORD" -t 'pasport/v1/site/stations/+/status' -v
+```

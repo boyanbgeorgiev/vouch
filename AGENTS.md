@@ -24,7 +24,7 @@ D-02 bytes by hand. If you need something the header does not offer, ask Boyan.
 
 ## Read first
 SPEC §3 (hardware and pins), §4.1–4.3 (formats, read-only for you), §5.1–5.2 (keys, serial protocol), §6 (algorithms),
-§7 (firmware), §8.3 (API), §12.2 (numeric vectors). Wiring and bench tests: hardware/GUIDE.md.
+§7 (firmware), §8.3 (API), §12.2 (numeric vectors), and spec/mqtt.md (the MQTT contract). Wiring and bench tests: hardware/GUIDE.md.
 
 ## Hard rules
 1. Never change D-01..D-08 layouts, context strings (PASPORT1, PSPRTCRT) or reason codes.
@@ -38,11 +38,15 @@ SPEC §3 (hardware and pins), §4.1–4.3 (formats, read-only for you), §5.1–
    Those pins do not apply to the Arduino Nano ESP32 (ESP32-S3).
 8. A task is done only when its validation in SPEC §11 passes.
 
-## Network (D-01, deviates from SPEC §2.3 and §7.6)
-Devices POST to `https://passport.stampr.eu` (NVS key `url`) over the hotspot's mobile data, not LAN HTTP.
-Plain HTTP gets a 308 redirect, which `HTTPClient` does not follow for POST, so use `WiFiClientSecure` with the
+## Network (D-01 and D-06, deviates from SPEC §2.3 and §7.6)
+Devices reach the server over the hotspot's mobile data, not LAN HTTP. MQTT and HTTPS both use TLS with the
 ISRG Root X1 certificate as the only trust anchor: https://letsencrypt.org/certs/isrgrootx1.pem
-(SHA-256 `22b557a27055b33606b6559f37703928d3e4ad79f110b407d04986e1843543d1`). Details: docs/setup.md.
+(SHA-256 `22b557a27055b33606b6559f37703928d3e4ad79f110b407d04986e1843543d1`).
+- Packets go over MQTT: `wss://passport.stampr.eu/mqtt` with the esp-mqtt client built into the core, client id =
+  device_id, user `pasport-device`, password `PSP_MQTT_PASS` in `include/secrets.h` (from Boyan, never in git).
+  Topics, batches, acks, status/LWT and the client settings are defined only in spec/mqtt.md.
+- HTTPS to `https://passport.stampr.eu` (NVS key `url`) stays for the cases in spec/mqtt.md §5. Plain HTTP gets a
+  308 redirect, which `HTTPClient` does not follow for POST, so use `WiFiClientSecure`. Details: docs/setup.md.
 
 ## Commands
 ```

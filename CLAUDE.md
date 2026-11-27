@@ -32,7 +32,7 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   §8 backend (env, DB schema, API) · §9 web apps · §10 repo + stack · §11 sprints S#.# / V#.# ·
   §12 tests + KAT vectors · §13 demo · §14 risks, open questions, glossary.
 - `docs/plan.md`: the original "План" tab. It is older than the spec, and the spec wins (SPEC §4.9 lists what changed).
-- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-05 and every contract change after H+3.
+- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-06 and every contract change after H+3.
   D-00: we build Pasport with Black Ball as its first module. D-01: the app is served at https://passport.stampr.eu
   from this host; devices use HTTPS over the hotspot's mobile data, not LAN HTTP (deviates from SPEC §2.3 and §7.6;
   formats unchanged). D-03: the boards are on USB at the laptop in the venue. Upload, on-board tests and the serial
@@ -42,6 +42,8 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   gen_aweight.py, calibrate.py) and works with Codex/GPT through AGENTS.md. Boyan and Claude own lib/monocypher and
   lib/pasport_core packet/cert/sha256/seal behind a C API header frozen at H+3. Do not write device application code
   here unless Boyan asks.
+  D-06: devices send packets over MQTT (wss://passport.stampr.eu/mqtt) to Mosquitto on this host; spec/mqtt.md
+  is the contract. The backend subscriber (S1.2) uses aiomqtt with PSP_MQTT_* from the server env file.
 - `docs/setup.md`: the installed toolchain (Python 3.12 venv at `.venv`, PlatformIO in `~/.platformio`,
   npm cache), the proposed version locks, the applied Apache proxy and the TLS root for the firmware.
   Downloaded inputs (Monocypher 4.0.2, FreeTSA certs, TLS roots, license texts) are in `~/passport-setup/`.
