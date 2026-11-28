@@ -5,7 +5,7 @@
 
 [English below](#english)
 
-Работникът притежава подписан запис за експозицията си на шум и топлина през целия си живот. **Черна топка** е WBGT станцията на обекта. **Значката** мери шума на рамото. Двете подписват всяко измерване още в устройството (Ed25519). Портфейлът на телефона затваря всеки ден с дърво на Мъркъл и външен времеви печат RFC 3161. Лекар или адвокат проверява избраните дни в браузъра си, без да вярва на нашия сървър или на сървъра на работодателя.
+Работникът притежава подписан запис за експозицията си на шум и топлина през целия си живот. **Черна топка** е WBGT станцията на обекта. **Значката** мери шума на рамото. Двете устройства подписват пакетите за шум и топлина с Ed25519. Портфейлът на телефона затваря всеки ден с дърво на Мъркъл и външен времеви печат RFC 3161. Лекар или адвокат проверява избраните дни в браузъра си, без да вярва на нашия сървър или на сървъра на работодателя.
 
 Работното име беше „Паспорт“. В кода и форматите е останало `pasport` (`PASPORT1`, `pasport/v1`, `pasport_server`): тези имена са в подписаните данни и не се сменят (D-10).
 
@@ -39,6 +39,8 @@
 „Фалит“ изтрива само базата на site. Историята в телефона на работника и проверката продължават да работят.
 
 Подробностите са в [spec/SPEC.md](spec/SPEC.md), а MQTT договорът е в [spec/mqtt.md](spec/mqtt.md).
+
+За бредборда с ESP32-S3-Zero и GP2Y1010AU0F вижте [пиновете, качването и серийните тестове](firmware/README.md) и [хардуерния статус](hardware/README.md). Станцията публикува отделно оптично показание за прах в `/board`.
 
 ## Репото
 
@@ -123,7 +125,7 @@ cd server && PSP_ADMIN_TOKEN=$(openssl rand -hex 32) PSP_PUBLIC_ORIGIN=https://<
 | **Фърмуер** | | | |
 | Monocypher | 4.0.2 | BSD-2-Clause OR CC0-1.0 | Ed25519 на ESP32, непроменен в `firmware/lib/monocypher` |
 | Arduino-ESP32 (ESP-IDF 4.4, с esp-mqtt) | 2.0.17 | LGPL-2.1-or-later (esp-mqtt: Apache-2.0) | платформата и MQTT клиентът |
-| OneWire, DallasTemperature, Adafruit SHT31/SSD1306/GFX, ArduinoJson | по SPEC §10.2 | MIT-подобен, LGPL-2.1, BSD, BSD, BSD, MIT | сензорите и екранът на станцията |
+| OneWire, DallasTemperature, Adafruit DHT/SSD1306/GFX, ArduinoJson | по SPEC §10.2 | MIT-подобен, LGPL-2.1, BSD, BSD, BSD, MIT | сензорите и екранът на станцията |
 | **Инфраструктура** | | | |
 | Mosquitto | 2.0.11 | EPL-2.0 / EDL-1.0 | MQTT брокерът, отделна програма |
 | OpenSSL | 3.0 | Apache-2.0 | `openssl ts -verify` на сървъра |
@@ -162,7 +164,7 @@ cd web && npm ci && npm run build && cd dist && find . -type f -print0 | sort -z
 
 ## English
 
-A worker owns a signed, lifelong record of their exposure to noise and heat. **Black Ball** is the site's WBGT station; the **badge** measures noise on the shoulder. Both sign every measurement on the device (Ed25519). The phone wallet closes each day with a Merkle tree and an external RFC 3161 timestamp. A doctor or a lawyer checks the chosen days in their own browser, without trusting our server or the employer's.
+A worker owns a signed, lifelong record of their exposure to noise and heat. **Black Ball** is the site's WBGT station; the **badge** measures noise on the shoulder. Each device signs its heat or noise records with Ed25519. The station also sends an unsigned optical dust reading to the site board. The phone wallet closes each day with a Merkle tree and an external RFC 3161 timestamp. A doctor or a lawyer checks the chosen days in their own browser, without trusting our server or the employer's.
 
 The working name was "Pasport". Code and formats keep `pasport` (`PASPORT1`, `pasport/v1`, `pasport_server`): those names are inside signed data and stay (D-10).
 

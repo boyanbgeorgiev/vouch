@@ -7,6 +7,7 @@
 // (GET .../recipient, NVS `wallet_pub`) and device_wire seals each batch on its way out.
 #include <ArduinoJson.h>
 #include <driver/i2s.h>
+#include <esp32-hal-rgb-led.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <math.h>
@@ -364,12 +365,15 @@ void device_indicate(uint32_t ms) {
         uint32_t t = ms % 2000;  // double blink every 2 s
         on = t < 100 || (t >= 200 && t < 300);
     } else on = ms < blink_until;
-    digitalWrite(PIN_LED, on);
+    static bool lit = false;
+    if (lit != on) {
+        neopixelWrite(PIN_RGB, on ? 12 : 0, on ? 8 : 0, 0);
+        lit = on;
+    }
 }
 
 void device_setup() {
-    pinMode(PIN_LED, OUTPUT);
-    digitalWrite(PIN_LED, LOW);
+    neopixelWrite(PIN_RGB, 0, 0, 0);
     s_closed = xQueueCreate(4, sizeof(Closed));
     configASSERT(s_closed);
     uint8_t pub[PSP_PUB_LEN];

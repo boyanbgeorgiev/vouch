@@ -44,6 +44,8 @@ export interface TeamStatusDto {
 
 export interface SiteStatusDto {
   updated_at: number;
+  dust?: { station_id: string; label: string; measured_at: number; received_at: number; vo_mv: number | null;
+    estimate_ug_m3: number | null; over_range: boolean; fresh: boolean }[];
   station: { id: string; label: string; last_time: number; fresh: boolean } | null;
   wbgt5: number | null;
   demo_offset_c: number;

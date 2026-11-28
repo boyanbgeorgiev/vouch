@@ -13,6 +13,7 @@
 #include <sys/time.h>
 
 #include "app.h"
+#include "dust.h"
 #include "psp_wbgt.h"
 
 static OneWire s_ow_tg(PIN_OW_TG), s_ow_tnwb(PIN_OW_TNWB);  // separate buses: Tg and Tnwb cannot swap (§3.2)
@@ -33,6 +34,7 @@ struct Acc {
 };
 static Acc s_acc = {}, s_closed = {};
 static bool s_closed_ready = false;
+static DustReading s_dust = {0, -1, 0};
 static SemaphoreHandle_t s_lock;
 
 static void acc_open(uint32_t k, uint32_t gen, bool partial) {
@@ -152,8 +154,12 @@ static void sensor_task(void *) {
         float ta = s_dht.readTemperature(), rh = s_dht.readHumidity();
         if (isfinite(ta) && ta >= -40 && ta <= 80) v[2] = ta;
         if (isfinite(rh) && rh >= 0 && rh <= 100) v[3] = rh;
+        int dust_mv = dust_read_mv();
+        uint32_t dust_time = time_valid() ? now_unix() : 0;
         xSemaphoreTake(s_lock, portMAX_DELAY);
         memcpy(s_now, v, sizeof v);
+        s_dust.mv = dust_mv;
+        s_dust.time = dust_time;
         xSemaphoreGive(s_lock);
         if (time_valid() && gen == time_generation() && now_unix() >= t && now_unix() - t < 2 &&
             g_id.has_cert && g_state == ST_RUN) {
@@ -222,7 +228,38 @@ const uint8_t *device_wire(const uint8_t *packets, size_t n, size_t *len) {
 }
 bool device_sensor_error() { return s_sensor_err; }
 
+DustReading station_dust_latest() {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    DustReading latest = s_dust;
+    xSemaphoreGive(s_lock);
+    return latest;
+}
+
 bool device_command(const String &cmd, const String &args) {
+    if (cmd == "DUST") {
+        DustReading d = station_dust_latest();
+        if (d.mv < 0) serial_reply("ERR dust: no valid optical sample");
+        else serial_reply("OK vo_mv=%d zero_mv=%d", d.mv, d.zero_mv);
+        return true;
+    }
+    if (cmd == "SETDUSTZERO") {
+        int zero = 0;
+        if (args != "CLEAR") {
+            char *end;
+            long value = strtol(args.c_str(), &end, 10);
+            if (*end || value < 300 || value > 1500) {
+                serial_reply("ERR usage: SETDUSTZERO <300..1500 mV>|CLEAR");
+                return true;
+            }
+            zero = (int)value;
+        }
+        if (!store_set_str("dust_zero", String(zero).c_str())) { serial_reply("ERR storage"); return true; }
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        s_dust.zero_mv = zero;
+        xSemaphoreGive(s_lock);
+        serial_reply("OK zero_mv=%d", zero);
+        return true;
+    }
     if (cmd == "SENSORS") {
         float v[4];
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -331,6 +368,9 @@ void device_setup() {
     pinMode(PIN_BUZZER, OUTPUT);
     digitalWrite(PIN_BUZZER, LOW);
     pinMode(PIN_BUTTON, INPUT_PULLUP);
+    int zero = store_get_str("dust_zero", "0").toInt();
+    s_dust.zero_mv = zero >= 300 && zero <= 1500 ? zero : 0;
+    if (!dust_begin()) LOGW("dust", "ADC/PWM init failed");
     for (DallasTemperature *ds : {&s_ds_tg, &s_ds_tnwb}) {
         ds->begin();
         ds->setResolution(12);

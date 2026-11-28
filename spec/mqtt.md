@@ -15,6 +15,7 @@ pasport/v1/<услуга>/<колекция>/<device_id>/<канал>[/<batch>]
 | Тема | Пише | Чете | QoS | retain | Съдържание |
 | --- | --- | --- | --- | --- | --- |
 | `pasport/v1/site/stations/{id}/packets/{batch}` | станцията | сървърът | 1 | не | N × 130 B, N = 1…32 |
+| `pasport/v1/site/stations/{id}/dust` | станцията | сървърът | 0 | не | GP2Y1010, JSON, §8 |
 | `pasport/v1/site/stations/{id}/ack` | сървърът | станцията | 1 | не | JSON, §3 |
 | `pasport/v1/site/stations/{id}/status` | станцията (и брокерът като LWT) | сървърът | 1 | да | JSON, §4 |
 | `pasport/v1/relay/badges/{id}/packets/{batch}` | значката | сървърът | 1 | не | N × 130 B или N × 214 B, N = 1…32 |
@@ -125,6 +126,7 @@ pasport/v1/<услуга>/<колекция>/<device_id>/<канал>[/<batch>]
 user pasport-server
 topic read  pasport/v1/site/stations/+/packets/+
 topic read  pasport/v1/relay/badges/+/packets/+
+topic read  pasport/v1/site/stations/+/dust
 topic read  pasport/v1/site/stations/+/status
 topic read  pasport/v1/relay/badges/+/status
 topic write pasport/v1/site/stations/+/ack
@@ -132,6 +134,7 @@ topic write pasport/v1/relay/badges/+/ack
 
 # всяко устройство само под своя client id (общ потребител pasport-device)
 pattern write pasport/v1/site/stations/%c/packets/+
+pattern write pasport/v1/site/stations/%c/dust
 pattern write pasport/v1/site/stations/%c/status
 pattern read  pasport/v1/site/stations/%c/ack
 pattern write pasport/v1/relay/badges/%c/packets/+
@@ -150,3 +153,11 @@ pattern read  pasport/v1/relay/badges/%c/ack
 - **Обща парола за всички устройства.** Устройство, което знае паролата, може да се свърже с чуждо client id. Тогава брокерът изхвърля истинското устройство и то се свързва пак след 5 s. Това е отказ на услуга, не подправяне: пакетите са подписани и сървърът отхвърля чужди. Отделна парола за всяко устройство иска нова серийна команда в §5.2 и е за след хакатона.
 - **Станция може да пише в `relay/badges/<своето id>/...`.** Сървърът я отхвърля по тип (§8.4).
 - **Брокерът вижда `device_id`, време и размер** на всяко съобщение. Това е същото, което вижда операторът на `relay` в §2.2.
+
+## 8. Оптичен сигнал за прах (станция, firmware ≥ 0.3.0)
+
+На всеки 10 s свързаната станция в RUN публикува последната проба в `pasport/v1/site/stations/{id}/dust` с QoS 0, без retain, ACK или повторно изпращане. Примерното тяло е `{"time":1795854000,"vo_mv":1400,"zero_mv":900}`. Времето е Unix UTC, `vo_mv` е напрежението на пин 5 **преди** делителя (300–5500 mV), `zero_mv` е записаната база в чист въздух (300–1500 mV). Невалидната проба и незаданата база са JSON `null`.
+
+Това е индикативна телеметрия по WSS с общите MQTT идентификационни данни, без индивидуален подпис над пробата. Подписаните D-01 пакети, дозите и историята в портфейла са отделни. Абонатът приема само активна регистрирана станция, добавена в site. Приема проба до 30 s назад и 3 s напред. Запазва само най-новото време за всяка станция в site.db, включително при невалиден сигнал. Дубликат не подновява часа на получаване. Изтриването на site.db изтрива и тези проби.
+
+`GET /v1/site/status` добавя `dust[]` с идентификатор и етикет на станцията, `measured_at`, `received_at`, `vo_mv`, `estimate_ug_m3`, `over_range` и `fresh`. След 30 s, при отпаднал API или невалиден сигнал таблото спира да представя числото като актуално. При база и валидна проба ориентировъчната оценка е `max(0, Vo_mV − zero_mV) / 5` µg/m³ по типичната чувствителност на Sharp. Над 2500 mV разлика се показва „извън линейния обхват“. Сигналът не определя фракция PM2.5/PM10 и не участва в WBGT.

@@ -71,6 +71,22 @@ export default function Board() {
           </section>
         </main>
       )}
+      <section className="board-dust" aria-label={t("board.dust.title")}>
+        <h2>{t("board.dust.title")}</h2>
+        {status?.dust?.length ? status.dust.map((d) => {
+          const freshDust = !offline && d.fresh && now - d.measured_at <= 30;
+          return <p key={d.station_id}>
+            <strong>{d.label}</strong>{" · "}
+            {!freshDust ? t("board.dust.stale") : d.vo_mv === null ? t("board.dust.invalid") :
+              <>
+                {num(d.vo_mv, 0)} mV
+                {d.estimate_ug_m3 !== null && <> · {t("board.dust.estimate", { value: num(d.estimate_ug_m3, 0) })}</>}
+                {d.over_range && <> · {t("board.dust.range")}</>}
+              </>}
+            {" · "}{t("board.dust.received", { time: time(d.received_at) })}
+          </p>;
+        }) : <p>{t("board.dust.wait")}</p>}
+      </section>
       <footer className="board-foot">{t("board.foot")} · {t("common.disclaimer")}</footer>
     </div>
   );

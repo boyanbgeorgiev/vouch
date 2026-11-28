@@ -182,6 +182,9 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 .board-nodata { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; text-align: center; }
 .board-nodata .status { font-family: var(--font-display); font-size: clamp(2.5rem, 7vw, 6rem); padding: 1.5rem 2.5rem; border-radius: var(--r-sheet); }
 .board-grey { background: #2e2e2c; }
+.board-dust { border-top: 1px solid currentColor; padding-top: .65rem; }
+.board-dust h2 { font-size: 1.05rem; margin: 0; }
+.board-dust p { margin: .3rem 0; }
 .board-foot { color: var(--ink-faint); font-size: 0.95rem; text-align: center; padding-top: 0.75rem; }
 @media (max-width: 800px) { .board-main { grid-template-columns: 1fr; } }
 

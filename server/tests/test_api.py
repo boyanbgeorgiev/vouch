@@ -264,3 +264,49 @@ def test_mqtt_badge_after_pairing(seeded):
 def test_mqtt_log_template_hides_ids():
     assert mqtt.template(f"pasport/v1/relay/badges/{BADGE_ID}/packets/0000000a") == "relay/badges/+/packets/+"
     assert mqtt.template(f"pasport/v1/site/stations/{STATION_ID}/status") == "site/stations/+/status"
+
+
+def test_mqtt_dust_reaches_board_independently_of_heat(seeded, monkeypatch):
+    client, settings = seeded
+    topic = f"pasport/v1/site/stations/{STATION_ID}/dust"
+
+    def send(ts, mv, zero=None):
+        assert mqtt.handle(settings, topic, json.dumps({"time": ts, "vo_mv": mv, "zero_mv": zero}).encode()) is None
+
+    def status():
+        return client.get("/v1/site/status").json()
+
+    send(T0 + 20, 1400)
+    first = status()
+    assert first["wbgt5"] is None and first["station"] is None
+    assert first["dust"] == [{"station_id": STATION_ID, "label": "Бургас-1", "measured_at": T0 + 20,
+                              "received_at": T0 + 30, "vo_mv": 1400, "estimate_ug_m3": None,
+                              "over_range": False, "fresh": True}]
+    send(T0 + 21, 1400, 900)
+    send(T0 + 20, 1100, 900)  # out of order
+    send(T0 + 21, None, None)  # duplicate timestamp
+    assert status()["dust"][0]["estimate_ug_m3"] == 100
+    send(T0 + 22, 3500, 900)
+    assert status()["dust"][0]["over_range"] and status()["dust"][0]["estimate_ug_m3"] is None
+    send(T0 + 23, None, 900)
+    assert status()["dust"][0]["vo_mv"] is None
+    monkeypatch.setattr(clock, "now", lambda: T0 + 54)
+    assert not status()["dust"][0]["fresh"]
+
+
+def test_dust_rejects_invalid_and_unlisted_sources(seeded):
+    client, settings = seeded
+    topic = f"pasport/v1/site/stations/{STATION_ID}/dust"
+    good = {"time": T0 + 30, "vo_mv": 1100, "zero_mv": None}
+    assert mqtt.template(topic) == "site/stations/+/dust"
+    for wrong in (topic.replace(STATION_ID, BADGE_ID), topic.replace("site/stations", "relay/badges"),
+                  topic.replace(STATION_ID, "a" * 16)):
+        mqtt.handle(settings, wrong, json.dumps(good).encode())
+    for patch in ({"time": T0 - 1}, {"time": T0 + 100}, {"vo_mv": True}, {"vo_mv": 5501}, {"zero_mv": -1}):
+        mqtt.handle(settings, topic, json.dumps({**good, **patch}).encode())
+    for bad in (b"{}", b"[1]", b"!" * 1000, b"\xff"):
+        mqtt.handle(settings, topic, bad)
+    assert client.get("/v1/site/status").json()["dust"] == []
+    assert client.post("/v1/site/admin/bankrupt", json={"confirm": "FALIT"}, headers=ADMIN).status_code == 200
+    mqtt.handle(settings, topic, json.dumps(good).encode())
+    assert client.get("/v1/site/status").json()["dust"] == []

@@ -14,6 +14,9 @@
 
 #include "app.h"
 #include "isrg_root_x1.h"
+#if PSP_DEVICE_TYPE == 1 && PSP_USE_MQTT
+#include "../station/dust.h"
+#endif
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -358,6 +361,30 @@ uint32_t net_sent_records() { return s_sent_records; }
 
 // ---- the state machine (§7.2) ---------------------------------------------------------------------------
 
+#if PSP_DEVICE_TYPE == 1 && PSP_USE_MQTT
+// Live optical telemetry, independent of the signed D-01 batch queue.
+static void publish_dust() {
+    static uint32_t last_try = 0;
+    if (!s_connected || !s_subscribed || !g_id.has_cert || g_state != ST_RUN ||
+        !time_valid() || millis() - last_try < 10000) return;
+    last_try = millis();
+    DustReading d = station_dust_latest();
+    uint32_t now = now_unix();
+    if (!d.time || d.time > now || now - d.time > 5) return;
+    JsonDocument doc;
+    doc["time"] = d.time;
+    if (d.mv < 0) doc["vo_mv"] = nullptr;
+    else doc["vo_mv"] = d.mv;
+    if (!d.zero_mv) doc["zero_mv"] = nullptr;
+    else doc["zero_mv"] = d.zero_mv;
+    char payload[96];
+    size_t size = serializeJson(doc, payload, sizeof payload);
+    String topic = s_topic_base + "/dust";
+    if (esp_mqtt_client_publish(s_mqtt, topic.c_str(), payload, size, 0, 0) < 0)
+        LOGW("dust", "MQTT publish failed");
+}
+#endif
+
 static bool wifi_connect() {
     String ssid = store_get_str("ssid", WIFI_SSID), pass = store_get_str("pass", WIFI_PASS);
     WiFi.begin(ssid.c_str(), pass.c_str());
@@ -436,6 +463,9 @@ static void net_task(void *) {
         }
 #endif
         batches_tick();
+#if PSP_DEVICE_TYPE == 1 && PSP_USE_MQTT
+        publish_dust();
+#endif
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }

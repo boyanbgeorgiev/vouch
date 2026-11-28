@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS packets(
   UNIQUE(device_id, counter)
 );
 CREATE INDEX IF NOT EXISTS packets_dev_t ON packets(device_id, t);
+CREATE TABLE IF NOT EXISTS station_dust(
+  station_id   TEXT PRIMARY KEY REFERENCES stations(station_id) ON DELETE CASCADE,
+  measured_at  INTEGER NOT NULL,
+  received_at  INTEGER NOT NULL,
+  vo_mv        INTEGER,
+  zero_mv      INTEGER
+);
 CREATE TABLE IF NOT EXISTS teams(
   team_id      TEXT PRIMARY KEY,
   name         TEXT NOT NULL,

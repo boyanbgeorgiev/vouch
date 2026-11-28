@@ -158,6 +158,17 @@ def compute_status(settings, now: int) -> dict:
         stations = conn.execute("SELECT station_id, label FROM stations").fetchall()
         teams = conn.execute("SELECT team_id, name, workload, clothing, acclimatized FROM teams "
                              "ORDER BY sort, team_id").fetchall()
+        dust = []
+        for sid, label, ts, received, mv, zero in conn.execute(
+                "SELECT s.station_id, s.label, d.measured_at, d.received_at, d.vo_mv, d.zero_mv "
+                "FROM station_dust d JOIN stations s USING(station_id) ORDER BY s.station_id"):
+            # Sharp's nominal slope: 500 mV per 100 µg/m³; the linear part ends near 500 µg/m³.
+            delta = mv - zero if mv is not None and zero is not None else None
+            over_range = delta is not None and delta > 2500
+            estimate = round(max(0, delta) / 5) if delta is not None and not over_range else None
+            dust.append({"station_id": sid, "label": label, "measured_at": ts, "received_at": received,
+                         "vo_mv": mv, "estimate_ug_m3": estimate, "over_range": over_range,
+                         "fresh": now - ts <= 30})
         best = None
         for station_id, label in stations:
             cert = _station_cert(settings, station_id)
@@ -193,7 +204,7 @@ def compute_status(settings, now: int) -> dict:
             _previous_state[team_id] = st.state
             out_teams.append({"team_id": team_id, "name": name, "workload": workload, "clothing": clothing,
                               "acclimatized": bool(acclimatized), **st._asdict()})
-    return {"updated_at": now, "station": station, "wbgt5": _num(w5) if fresh else None,
+    return {"updated_at": now, "station": station, "dust": dust, "wbgt5": _num(w5) if fresh else None,
             "demo_offset_c": settings.demo_offset_c, "time_scale": time_scale, "demo": demo, "teams": out_teams}
 
 
