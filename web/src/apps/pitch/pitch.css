@@ -58,10 +58,7 @@
 .pt-say { margin-top: auto; margin-bottom: 0.7em; padding-top: 0.75em; border-top: max(1px, 0.05em) solid var(--fg); font-family: var(--font-display); font-size: 1.95em; font-weight: 680; line-height: 1.2; letter-spacing: -0.012em; word-spacing: 0.03em; }
 
 /* the title page */
-.pt-cover { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 5em; align-items: center; }
 .pt-cover-logo { width: 27em; display: block; }
-.pt-cover h1 { font-family: var(--font-display); font-size: 4.3em; font-weight: 740; line-height: 1.05; letter-spacing: -0.018em; word-spacing: 0.04em; margin-top: 0.9em; max-width: 13em; }
-.pt-cover .pt-lead { font-size: 1.9em; margin-top: 0.9em; }
 .pt-qr { text-align: center; }
 .pt-qr img { width: 17em; height: 17em; display: block; border: max(2px, 0.1em) solid var(--ink); border-radius: 0.4em; background: var(--sheet); image-rendering: pixelated; }
 .pt-qr p { margin-top: 0.8em; }
@@ -366,3 +363,13 @@
 .pt-end .pt-mega { font-size: 4.9em; white-space: nowrap; }
 .pt-end .pt-cover-logo { width: 21em; }
 .pt-end .pt-big { margin-top: 1.4em; max-width: 26em; }
+
+/* the cover: what Vouch is, the code to the live platform, and the three parts of the talk as labels */
+.pt-cover { flex: 1; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 1.2em; }
+.pt-cover-main { display: grid; grid-template-columns: 1fr auto; gap: 5em; align-items: center; }
+.pt-cover .pt-cover-logo { width: 19em; }
+.pt-cover .pt-mega { font-size: 5.4em; white-space: nowrap; }
+.pt-cover .pt-big { margin-top: 1.1em; max-width: 27em; color: var(--soft); }
+.pt-cover-three { list-style: none; margin: 0; padding: 1.1em 0 1.1em; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2em; border-top: max(2px, 0.12em) solid var(--fg); }
+.pt-cover-three li { display: flex; flex-direction: column; gap: 0.25em; }
+.pt-cover-three b { font-family: var(--font-display); font-size: 2em; font-weight: 720; letter-spacing: -0.012em; line-height: 1.1; }

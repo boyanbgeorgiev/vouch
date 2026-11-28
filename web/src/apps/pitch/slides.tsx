@@ -94,19 +94,28 @@ export const SLIDES: SlideDef[] = [
     title: "Vouch",
     secs: 10,
     cue: "Ключодържателите са раздадени преди началото. Топката и значката са на масата.",
-    say: ["Добър ден. Ние сме Vouch. Ключодържателят пред вас води към живата ни платформа. Сканирайте го, докато говорим."],
+    say: ["Добър ден. Ние сме Vouch: доказателство за шума и жегата, в които работиш. Ключодържателят пред вас води към живата платформа. Сканирайте го."],
+    // The cover says what the product is before anyone speaks. The three sentences of the slogan are the
+    // three parts of the talk, so here they are only the labels under the line; they close the talk whole.
     body: () => (
-      <div className="pt-end">
-        <div>
-          <img className="pt-cover-logo an" src="/brand/vouch-logo-white.svg" alt="Vouch" />
-          <h1 className="pt-mega" style={{ marginTop: "0.7em" }}>
-            <span className="an" style={i(2)}>Обектът е публичен.</span>
-            <span className="an" style={i(4)}>Тялото е твое.</span>
-            <span className="an pt-ember" style={i(6)}>Доказателството оцелява.</span>
-          </h1>
-          <p className="pt-big an" style={i(9)}>Подписан запис за шума и жегата на работа.</p>
+      <div className="pt-cover">
+        <div className="pt-cover-main">
+          <div>
+            <img className="pt-cover-logo an" src="/brand/vouch-logo-white.svg" alt="Vouch" />
+            <h1 className="pt-mega" style={{ marginTop: "0.6em" }}>
+              <span className="an pt-ember" style={i(2)}>Доказателство</span>
+              <span className="an" style={i(3)}>за шума и жегата,</span>
+              <span className="an" style={i(4)}>в които си работил.</span>
+            </h1>
+            <p className="pt-big an" style={i(7)}>Мери се на място. Подписва се в устройството. Остава в твоя телефон, и когато фирмата я няма.</p>
+          </div>
+          <div className="an-pop" style={i(6)}><Qr label="Ключодържателят води тук" /></div>
         </div>
-        <div className="an-pop" style={i(8)}><Qr label="Ключодържателят води тук" /></div>
+        <ul className="pt-cover-three">
+          {([["Обектът", "е публичен"], ["Тялото", "е твое"], ["Доказателството", "оцелява"]] as const).map(([what, how], n) => (
+            <li key={what} className="an" style={i(9 + n)}><span className="pt-label">{what}</span><b>{how}</b></li>
+          ))}
+        </ul>
       </div>
     ),
   },
