@@ -143,7 +143,6 @@ export const SLIDES: SlideDef[] = [
             </h1>
             <p className="pt-big an" style={i(7)}>Мери се на място. Подписва се в устройството. Остава в твоя телефон, и когато фирмата я няма.</p>
           </div>
-          <div className="an-pop" style={i(6)}><Qr label="Ключодържателят води тук" /></div>
         </div>
         <ul className="pt-cover-three">
           {([["Работникът", "доказателство в джоба"], ["Фирмата", "кога екипът да почива"], ["Лекарят", "проверка без профил"]] as const).map(([what, how], n) => (
