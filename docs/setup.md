@@ -34,12 +34,12 @@
 | Част | Разрешени версии |
 | --- | --- |
 | Python | fastapi 0.110.3 · starlette 0.37.2 · pydantic 2.14.4 · uvicorn 0.29.0 · cryptography 50.0.2 · asn1crypto 1.5.1 · httpx 0.27.2 · pyserial 3.5 · qrcode 7.4.2 · pillow 13.0.0 · numpy 1.26.4 · scipy 1.17.1 · pytest 8.4.2 · sounddevice 0.4.7 |
-| Фърмуер | OneWire 2.3.8 · DallasTemperature 3.11.0 · Adafruit SHT31 2.2.2 · Adafruit SSD1306 2.5.17 · Adafruit GFX 1.13.0 · Adafruit BusIO 1.17.4 · ArduinoJson 7.4.3 |
+| Фърмуер | OneWire 2.3.8 · DallasTemperature 3.11.0 · Adafruit DHT sensor library 1.4.6 · Adafruit Unified Sensor 1.1.15 · Adafruit SSD1306 2.5.17 · Adafruit GFX 1.13.0 · Adafruit BusIO 1.17.4 · ArduinoJson 7.4.3 |
 | Уеб | react 18.3.1 · react-dom 18.3.1 · react-router-dom 6.30.6 · vite 5.4.21 · typescript 5.9.3 · vitest 2.1.9 · vite-plugin-pwa 0.20.5 · @noble/curves 1.9.7 · @noble/hashes 1.8.0 · @noble/ciphers 1.3.0 · idb 8.0.4 · qrcode 1.5.4 · qr-scanner 1.4.2 · pkijs 3.4.3 · asn1js 3.1.0 |
 
 Внимание:
 
-- **Adafruit GFX два пъти.** SSD1306 иска „Adafruit GFX Library“ без версия и PlatformIO изтегли и GFX 2.0.0 (нова мажорна) до нашата 1.13.0. В `platformio.ini` GFX остава на `^1.11.5` и в S2.1 се проверява, че се билдва само едно копие.
+- **Adafruit GFX два пъти.** SSD1306 иска „Adafruit GFX Library“ без версия и PlatformIO изтегли и GFX 2.0.0 (нова мажорна) до нашата 1.13.0. В `platformio.ini` GFX е заключена на `1.13.0`. В `lib_deps` първо се инсталират BusIO, после GFX и накрая SSD1306; така транзитивното търсене не избира по-нова GFX преди заключената версия.
 - **Уеб пакети извън §10.2.** Скелетът на Vite + React + TypeScript иска и `@vitejs/plugin-react`, `@types/react`, `@types/react-dom` и `@types/qrcode`. Вече са в кеша и са одобрени (D-04).
 - **sounddevice иска PortAudio** (`libportaudio2`) само на машината, чийто микрофон се ползва за `sim_badge.py --mic`, тоест на лаптопа. На този сървър `import sounddevice` дава грешка и това е очаквано.
 - **Python остава 3.12.** numpy 1.26 няма wheels за 3.13.
@@ -310,7 +310,7 @@ cd ~/pasport && git pull && PSP_ADMIN_TOKEN=... .venv/bin/python tools/provision
 
 ## Прах на таблото
 
-За firmware 0.3.0 и GP2Y1010AU0F. На сървъра обновете backend и web от същия commit. От `web/` изпълнете `npm ci` и `npm run build` и потвърдете, че услугата сервира този `web/dist`. Схемата в site.db се допълва при нормален старт, без нулиране на базата. Рестартирайте услугата с `systemctl --user restart pasport`.
+За firmware ≥ 0.3.0 и GP2Y1010AU0F; сглобеният хъб използва 0.3.1 с Tnwb на GPIO16. На сървъра обновете backend и web от същия commit. От `web/` изпълнете `npm ci` и `npm run build` и потвърдете, че услугата сервира този `web/dist`. Схемата в site.db се допълва при нормален старт, без нулиране на базата. Рестартирайте услугата с `systemctl --user restart pasport`.
 
 Добавете към съществуващия `/etc/mosquitto/pasport.acl` следните два реда на съответните им места и презаредете Mosquitto с `sudo systemctl reload mosquitto`. Пазете действащите правила за пакетите, статусите и ACK.
 

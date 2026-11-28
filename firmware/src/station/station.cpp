@@ -14,6 +14,7 @@
 
 #include "app.h"
 #include "dust.h"
+#include "interval.h"
 #include "psp_wbgt.h"
 
 static OneWire s_ow_tg(PIN_OW_TG), s_ow_tnwb(PIN_OW_TNWB);  // separate buses: Tg and Tnwb cannot swap (§3.2)
@@ -26,40 +27,9 @@ static volatile uint8_t s_test_outputs = 0;
 
 // ---- the interval accumulator ----------------------------------------------------------------------------
 
-struct Acc {
-    bool open, partial;
-    uint32_t k, gen;
-    double sum[4];
-    uint16_t n[4];
-};
-static Acc s_acc = {}, s_closed = {};
-static bool s_closed_ready = false;
+static StationIntervals s_intervals;
 static DustReading s_dust = {0, -1, 0};
 static SemaphoreHandle_t s_lock;
-
-static void acc_open(uint32_t k, uint32_t gen, bool partial) {
-    memset(&s_acc, 0, sizeof s_acc);
-    s_acc.open = true;
-    s_acc.k = k;
-    s_acc.gen = gen;
-    s_acc.partial = partial;
-}
-
-// Moves the accumulator to interval k (under s_lock). A finished full interval goes to s_closed. After a sync or a
-// time jump measuring starts again and the incomplete interval is dropped (§7.5).
-static void acc_roll(uint32_t k, uint32_t gen) {
-    if (!s_acc.open || s_acc.gen != gen) {
-        acc_open(k, gen, true);
-        return;
-    }
-    if (k <= s_acc.k) return;
-    Acc old = s_acc;
-    acc_open(k, gen, k != old.k + 1);
-    if (!old.partial) {
-        s_closed = old;
-        s_closed_ready = true;
-    }
-}
 
 // ---- local status (A-04 with the NVS defaults, §3.8) -----------------------------------------------------
 
@@ -67,16 +37,26 @@ static psp_w5 s_w5;
 static volatile psp_state s_status = PSP_ST_GREY;
 static volatile int s_work_min = 0;
 static double s_w5_value = NAN;
-static uint32_t s_last_valid = 0;
+static volatile uint32_t s_last_valid = 0;
+static volatile uint32_t s_status_gen = 0;
 static volatile bool s_sensor_err = false;
 static float s_now[4] = {NAN, NAN, NAN, NAN};  // the last 2-s readings, for the OLED
-static volatile uint32_t s_buzz_pattern = 0;  // bit pattern, 100 ms per bit, LSB first
-static volatile uint8_t s_buzz_bits = 0;
 static volatile uint32_t s_show_id_until = 0;
 
-static void buzz(uint32_t pattern, uint8_t bits) {
-    s_buzz_pattern = pattern;
-    s_buzz_bits = bits;
+// Status and averaging are reset when leaving RUN or after a clock resynchronization.
+static void reset_status() {
+    psp_w5_reset(&s_w5);
+    s_status = PSP_ST_GREY;
+    s_work_min = 0;
+    s_w5_value = NAN;
+    s_last_valid = 0;
+    s_sensor_err = false;
+}
+
+static bool status_fresh(uint32_t now) {
+    const uint32_t last_valid = s_last_valid;
+    return s_status_gen == time_generation() && now >= last_valid &&
+           psp_is_fresh(now, last_valid, g_id.cf.interval_s);
 }
 
 static void update_status(double wbgt, uint32_t now) {
@@ -86,7 +66,6 @@ static void update_status(double wbgt, uint32_t now) {
     int wl = store_get_u8("wl", PSP_WL_MODERATE), cl = store_get_u8("cl", PSP_CL_WORK), ac = store_get_u8("ac", 0);
     psp_status st = psp_status_eval(s_w5_value, (psp_workload)wl, (psp_clothing)cl, ac, 0.0,
                                     psp_is_fresh(now, s_last_valid, g_id.cf.interval_s), s_status);
-    if (st.state == PSP_ST_RED && s_status != PSP_ST_RED) buzz(0b10101, 5);  // 3 short beeps into RED
     if (st.state != s_status) LOGI("status", "%s -> %s (W5 %.1f)", psp_state_name(s_status), psp_state_name(st.state), s_w5_value);
     s_status = st.state;
     s_work_min = st.work_min;
@@ -138,40 +117,50 @@ static void sensor_task(void *) {
     esp_task_wdt_add(nullptr);
     int16_t off_tg = store_get_i16("off_tg", 0), off_tnwb = store_get_i16("off_tnwb", 0);
     vTaskDelay(pdMS_TO_TICKS(2100));  // bare DHT22 power-on settling
+    uint32_t last_dht = millis() - 2000;
     for (;;) {
         esp_task_wdt_reset();
         // on the 2-s grid, so the conversion never crosses an interval boundary (multiples of 10 s)
         struct timeval tv;
         gettimeofday(&tv, nullptr);
         uint32_t wait_ms = (uint32_t)((2 - tv.tv_sec % 2) * 1000 - tv.tv_usec / 1000);
-        vTaskDelay(pdMS_TO_TICKS(wait_ms ? wait_ms : 1));
+        // Round up and cross the wall-clock boundary, even when the tick quantum is larger than 1 ms.
+        vTaskDelay(pdMS_TO_TICKS(wait_ms) + 1);
         uint32_t t = now_unix(), gen = time_generation();
-        s_ds_tg.requestTemperatures();  // non-blocking (setWaitForConversion(false))
-        s_ds_tnwb.requestTemperatures();
+        uint16_t duration = g_id.has_cert && time_valid() && g_state == ST_RUN ? g_id.cf.interval_s : 0;
+        // Only attempt a conversion on a bus that responds at its start.
+        const bool tg_present = s_ow_tg.reset(), tnwb_present = s_ow_tnwb.reset();
+        if (tg_present) s_ds_tg.requestTemperatures();  // non-blocking (setWaitForConversion(false))
+        if (tnwb_present) s_ds_tnwb.requestTemperatures();
         vTaskDelay(pdMS_TO_TICKS(800));  // 12-bit conversion: up to 750 ms
-        float v[4] = {read_ds(s_ds_tg, off_tg), read_ds(s_ds_tnwb, off_tnwb), NAN, NAN};
-        // The library caches one DHT transaction for both values and enforces its 2-s minimum period.
-        float ta = s_dht.readTemperature(), rh = s_dht.readHumidity();
-        if (isfinite(ta) && ta >= -40 && ta <= 80) v[2] = ta;
-        if (isfinite(rh) && rh >= 0 && rh <= 100) v[3] = rh;
+        float v[4] = {tg_present ? read_ds(s_ds_tg, off_tg) : NAN,
+                      tnwb_present ? read_ds(s_ds_tnwb, off_tnwb) : NAN, NAN, NAN};
+        // Keep at least 2 s between actual DHT transactions even if the wall-clock grid jitters.
+        uint32_t elapsed = millis() - last_dht;
+        if (elapsed < 2000) vTaskDelay(pdMS_TO_TICKS(2000 - elapsed) + 1);
+        last_dht = millis();
+        if (s_dht.read(true)) {
+            // Both values come from this same checked transaction.
+            float ta = s_dht.readTemperature(), rh = s_dht.readHumidity();
+            if (isfinite(ta) && ta >= -40 && ta <= 80) v[2] = ta;
+            if (isfinite(rh) && rh >= 0 && rh <= 100) v[3] = rh;
+        }
         int dust_mv = dust_read_mv();
         uint32_t dust_time = time_valid() ? now_unix() : 0;
         xSemaphoreTake(s_lock, portMAX_DELAY);
         memcpy(s_now, v, sizeof v);
         s_dust.mv = dust_mv;
         s_dust.time = dust_time;
-        xSemaphoreGive(s_lock);
-        if (time_valid() && gen == time_generation() && now_unix() >= t && now_unix() - t < 2 &&
-            g_id.has_cert && g_state == ST_RUN) {
-            xSemaphoreTake(s_lock, portMAX_DELAY);
-            acc_roll(t / g_id.cf.interval_s, gen);
-            for (int i = 0; i < 4; i++) {
-                if (isnan(v[i])) continue;  // an error is not counted (§7.3)
-                s_acc.sum[i] += v[i];
-                s_acc.n[i]++;
-            }
-            xSemaphoreGive(s_lock);
+        // Take the timing snapshot while holding the same mutex as packet_task. A late conversion
+        // cannot leak into a newer interval, even if packet_task rolled the accumulator first.
+        uint32_t now = now_unix(), current_gen = time_generation();
+        uint16_t interval = g_id.cf.interval_s;
+        if (time_valid() && g_id.has_cert && g_state == ST_RUN && interval) {
+            s_intervals.roll(now / interval, current_gen, interval);
+            if (duration == interval && gen == current_gen && now >= t && now - t < 2)
+                s_intervals.add(t / interval, gen, duration, v);
         }
+        xSemaphoreGive(s_lock);
         oled_draw();
     }
 }
@@ -179,25 +168,35 @@ static void sensor_task(void *) {
 static void packet_task(void *) {
     esp_task_wdt_add(nullptr);
     static const char *const names[4] = {"Tg", "Tnwb", "Ta", "RH"};
+    uint16_t running_interval = 0;
     for (;;) {
         esp_task_wdt_reset();
         vTaskDelay(pdMS_TO_TICKS(100));
-        if (!time_valid() || !g_id.has_cert || g_state != ST_RUN) continue;
-        uint32_t now = now_unix(), interval = g_id.cf.interval_s;
-        Acc c;
-        bool ready = false;
         xSemaphoreTake(s_lock, portMAX_DELAY);
-        acc_roll(now / interval, time_generation());
-        if (s_closed_ready) {
-            c = s_closed;
-            s_closed_ready = false;
-            ready = true;
+        uint32_t now = now_unix(), gen = time_generation();
+        uint16_t interval = g_id.cf.interval_s;
+        if (!time_valid() || !g_id.has_cert || g_state != ST_RUN || !interval) {
+            if (running_interval) {
+                s_intervals.reset();
+                reset_status();
+            }
+            running_interval = 0;
+            xSemaphoreGive(s_lock);
+            continue;
         }
+        if (running_interval != interval || s_status_gen != gen) {
+            reset_status();
+            s_status_gen = gen;
+        }
+        running_interval = interval;
+        s_intervals.roll(now / interval, gen, interval);
+        StationInterval c;
+        bool ready = s_intervals.take(c);
         xSemaphoreGive(s_lock);
-        if (!ready || c.gen != time_generation()) continue;
+        if (!ready || c.gen != time_generation() || c.duration != g_id.cf.interval_s) continue;
 
         psp_packet_fields f = {};
-        f.time = c.k * interval;
+        f.time = c.k * c.duration;
         bool err = false;
         for (int i = 0; i < 4; i++) {
             f.values[i] = c.n[i] ? (float)(c.sum[i] / c.n[i]) : NAN;  // NaN with 0 samples
@@ -207,11 +206,14 @@ static void packet_task(void *) {
             }
         }
         s_sensor_err = err;
-        uint8_t p[PSP_PACKET_LEN];
-        if (!sign_packet(f, p)) continue;
-        q_push(p);
-        double w = psp_wbgt(f.values[0], f.values[1], f.values[2], (g_id.cf.flags & PSP_FLAG_OUTDOOR) != 0);
+        double w = err ? NAN : psp_wbgt(f.values[0], f.values[1], f.values[2], (g_id.cf.flags & PSP_FLAG_OUTDOOR) != 0);
         update_status(w, now);
+        uint8_t p[PSP_PACKET_LEN];
+        if (!sign_packet(f, p)) {
+            LOGW("packet", "cannot sign completed interval");
+            continue;
+        }
+        q_push(p);
         LOGI("packet", "t=%lu Tg %.2f Tnwb %.2f Ta %.2f RH %.1f WBGT %.2f (%u queued)", (unsigned long)f.time,
              f.values[0], f.values[1], f.values[2], f.values[3], w, (unsigned)q_count());
     }
@@ -315,23 +317,27 @@ void device_indicate(uint32_t ms) {
         return;
     }
     if (s_test_outputs) { s_test_outputs = 0; digitalWrite(PIN_BUZZER, LOW); }
-    // buzzer: 100 ms per pattern bit; STOP adds 1 s every minute
-    static uint32_t buzz_step = 0, last_minute = 0;
-    if (s_status == PSP_ST_BLACK && g_state == ST_RUN && time_valid()) {
-        uint32_t minute = now_unix() / 60;
-        if (minute != last_minute) {
-            last_minute = minute;
-            buzz(0x3FF, 10);
-        }
+    // Only this task owns the buzzer pattern. A newly selected pattern always starts at bit zero.
+    static uint32_t pattern = 0, last_minute = 0;
+    static uint8_t steps = 0, step = 0;
+    static psp_state previous = PSP_ST_GREY;
+    const uint32_t now = now_unix();
+    const bool fresh = g_state == ST_RUN && time_valid() && status_fresh(now);
+    const psp_state status = fresh && !s_sensor_err ? s_status : PSP_ST_GREY;
+    if (status != previous) {
+        steps = step = 0;
+        if (status == PSP_ST_RED) { pattern = 0b10101; steps = 10; }
+        if (status == PSP_ST_BLACK) { pattern = 0x3FF; steps = 20; last_minute = now / 60; }
+        previous = status;
     }
-    if (s_buzz_bits) {
-        digitalWrite(PIN_BUZZER, (s_buzz_pattern >> (buzz_step / 2)) & 1);
-        if (++buzz_step >= (uint32_t)s_buzz_bits * 2) {
-            buzz_step = 0;
-            s_buzz_bits = 0;
-            digitalWrite(PIN_BUZZER, LOW);
-        }
+    if (status == PSP_ST_BLACK && now / 60 != last_minute) {
+        last_minute = now / 60;
+        pattern = 0x3FF;
+        steps = 20;
+        step = 0;
     }
+    digitalWrite(PIN_BUZZER, step < steps && ((pattern >> (step / 2)) & 1));
+    if (step < steps) ++step;
     // BOOT held for 3 s shows device_id and url (§3.2)
     static uint32_t pressed_ms = 0;
     if (digitalRead(PIN_BUTTON) == LOW) {
@@ -349,7 +355,7 @@ void device_indicate(uint32_t ms) {
     if (!net_wifi_up()) return leds(false, on1, false);
     if (!time_valid()) return leds(false, on4, false);
     if (s_sensor_err) return leds(false, true, true);
-    switch (s_status) {
+    switch (status) {
         case PSP_ST_GREEN: return leds(true, false, false);
         case PSP_ST_YELLOW: return leds(false, true, false);
         case PSP_ST_RED: return leds(false, false, true);
@@ -362,11 +368,10 @@ void device_setup() {
     s_lock = xSemaphoreCreateMutex();
     configASSERT(s_lock);
     psp_w5_reset(&s_w5);
-    pinMode(PIN_LED_GREEN, OUTPUT);
-    pinMode(PIN_LED_YELLOW, OUTPUT);
-    pinMode(PIN_LED_RED, OUTPUT);
-    pinMode(PIN_BUZZER, OUTPUT);
-    digitalWrite(PIN_BUZZER, LOW);
+    for (int pin : {PIN_LED_GREEN, PIN_LED_YELLOW, PIN_LED_RED, PIN_BUZZER}) {
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, LOW);
+    }
     pinMode(PIN_BUTTON, INPUT_PULLUP);
     int zero = store_get_str("dust_zero", "0").toInt();
     s_dust.zero_mv = zero >= 300 && zero <= 1500 ? zero : 0;
@@ -382,7 +387,8 @@ void device_setup() {
         Wire.beginTransmission(OLED_ADDR);
         s_has_oled = Wire.endTransmission() == 0 && s_oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR, true, false);
     }
-    LOGI("sensor", "DS18B20 Tg %d, Tnwb %d, DHT22 GPIO%d, OLED %s", s_ds_tg.getDeviceCount(), s_ds_tnwb.getDeviceCount(),
+    LOGI("sensor", "DS18B20 Tg GPIO%d (%d), Tnwb GPIO%d (%d), DHT22 GPIO%d, OLED %s",
+         PIN_OW_TG, s_ds_tg.getDeviceCount(), PIN_OW_TNWB, s_ds_tnwb.getDeviceCount(),
          PIN_DHT, s_has_oled ? "ok" : "disabled/missing");
     xTaskCreatePinnedToCore(sensor_task, "sensor", 4096, nullptr, 3, nullptr, 1);
     xTaskCreatePinnedToCore(packet_task, "packet", 6144, nullptr, 3, nullptr, 1);

@@ -4,7 +4,7 @@
 
 #include "root_pub.h"  // ROOT_PUB, ROOT_KEY_ID (tools/provision.py init-root)
 
-#define FW_VERSION "0.3.0"
+#define FW_VERSION "0.3.1"
 
 #ifndef PSP_DEVICE_TYPE
 #error "PSP_DEVICE_TYPE must be 1 (station) or 2 (badge); set by platformio.ini"
@@ -33,7 +33,7 @@
 #endif
 #define PIN_BUTTON 0  // WROOM BOOT button
 #define PIN_OW_TG 4
-#define PIN_OW_TNWB 13
+#define PIN_OW_TNWB 16  // assembled hub: wet-wick DS18B20
 #define PIN_SDA 21
 #define PIN_SCL 22
 #define PIN_LED_GREEN 25

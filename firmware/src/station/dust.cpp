@@ -17,6 +17,7 @@ static esp_adc_cal_characteristics_t calibration;
 static bool ready;
 
 bool dust_begin() {
+    ready = false;
     pinMode(PIN_DUST_DRIVE, OUTPUT);
     digitalWrite(PIN_DUST_DRIVE, LOW);
     if (adc1_config_width(ADC_WIDTH_BIT_12) != ESP_OK ||
@@ -56,10 +57,13 @@ int dust_read_mv() {
             const int raw = adc1_get_raw(channel);
             const unsigned after = phase();
             if (after < before || after >= pulse || micros() - started > 40) continue;
-            if (raw <= 0 || raw >= 4095) return -1;
-            const uint32_t mv = esp_adc_cal_raw_to_voltage(raw, &calibration);
-            if (mv < 150 || mv > 2750) return -1;
-            return 2 * mv;  // equal upper/lower resistors on Vo
+            // Retry an invalid conversion on the next pulse instead of dropping this reading immediately.
+            if (raw > 0 && raw < 4095) {
+                const uint32_t mv = esp_adc_cal_raw_to_voltage(raw, &calibration);
+                // ESP-IDF's recommended calibrated range for the classic ESP32 at maximum attenuation.
+                if (mv >= 150 && mv <= 2450) return 2 * mv;  // equal upper/lower resistors on Vo
+            }
+            vTaskDelay(pdMS_TO_TICKS(1) + 1);
         }
         const unsigned remaining = (cycle + sample - before) % cycle;
         if (remaining > cycle / 4) vTaskDelay(1);
