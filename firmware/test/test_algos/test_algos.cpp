@@ -21,6 +21,7 @@ static void test_a01_p1(void) {
     TEST_ASSERT_DOUBLE_WITHIN(0.005, 30.20, psp_wbgt(40.0, 27.0, 33.0, 1));
     TEST_ASSERT_TRUE(isnan(psp_wbgt(NAN, 27.0, 33.0, 0)));
     TEST_ASSERT_TRUE(isnan(psp_wbgt(40.0, 27.0, NAN, 1)));
+    TEST_ASSERT_TRUE(isnan(psp_wbgt(40.0, 27.0, NAN, 0)));
 }
 
 static void test_a02_limits(void) {
@@ -161,7 +162,8 @@ static psp_noise_values measure(double f_hz, double peak, double seconds, double
     int32_t buf[1024];
     for (uint32_t i = 0; i < n;) {
         uint32_t k = 0;
-        for (; k < 1024 && i < n; k++, i++) {
+        uint32_t stop = i + (PSP_NOISE_FS - i % PSP_NOISE_FS);
+        for (; k < 1024 && i < n && i < stop; k++, i++) {
             double x = peak * sin(2.0 * M_PI * f_hz * i / PSP_NOISE_FS);
             if (clip > 0) x = x > clip ? clip : (x < -clip ? -clip : x);
             double s = x * 8388608.0;
@@ -169,6 +171,7 @@ static psp_noise_values measure(double f_hz, double peak, double seconds, double
             buf[k] = (int32_t)lround(s);
         }
         psp_noise_feed(&m, buf, k);
+        if (i % PSP_NOISE_FS == 0) psp_noise_end_second(&m, 1, nullptr);
     }
     psp_noise_sums sums = psp_noise_take(&m);
     return psp_noise_values_of(&sums, cal, interval_s);
@@ -217,7 +220,7 @@ static void test_a07_rawdb_second(void) {
     for (uint32_t i = 0; i < 2 * PSP_NOISE_FS; i += 1000) {
         for (int k = 0; k < 1000; k++) buf[k] = (int32_t)lround(0.1 * sin(2.0 * M_PI * 1000 * (i + k) / PSP_NOISE_FS) * 8388608.0);
         psp_noise_feed(&m, buf, 1000);
-        if (psp_noise_take_second(&m, PSP_NOISE_FS, &dbfs)) {
+        if ((i + 1000) % PSP_NOISE_FS == 0 && psp_noise_end_second(&m, 1, &dbfs)) {
             got++;
             TEST_ASSERT_FLOAT_WITHIN(0.1f, -20.0f, dbfs);  // 0.1 FS sine = −20 dBFS, no cal
         }

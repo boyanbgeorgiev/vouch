@@ -8,6 +8,7 @@
 #include <WiFiClientSecure.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
+#include <esp_sntp.h>
 #include <mqtt_client.h>
 #include <sys/time.h>
 
@@ -29,10 +30,11 @@
 // ---- time -----------------------------------------------------------------------------------------------
 
 static volatile uint32_t s_time_gen = 0;
+static volatile bool s_time_synced = false;
 static bool s_tracking = false;
 static int64_t s_base_mono_us = 0, s_base_unix_us = 0;
 
-bool time_valid() { return (uint32_t)time(nullptr) > VALID_UNIX; }
+bool time_valid() { return s_time_synced && (uint32_t)time(nullptr) > VALID_UNIX; }
 uint32_t now_unix() { return (uint32_t)time(nullptr); }
 uint32_t time_generation() { return s_time_gen; }
 
@@ -64,25 +66,22 @@ static void time_track() {
 
 // ---- HTTPS (§7.6) ---------------------------------------------------------------------------------------
 
-static bool http_begin(HTTPClient &http, WiFiClientSecure &secure, WiFiClient &plain, const String &path) {
+static bool http_begin(HTTPClient &http, WiFiClientSecure &secure, const String &path) {
     String url = server_url() + path;
-    bool tls = url.startsWith("https://");
-    if (tls) {
-        secure.setCACert(ISRG_ROOT_X1_PEM);
-        secure.setHandshakeTimeout(10);  // seconds; the default 120 s would outlast the 30-s task watchdog
-    }
+    if (!url.startsWith("https://")) return false;
+    secure.setCACert(ISRG_ROOT_X1_PEM);
+    secure.setHandshakeTimeout(10);  // seconds; the default 120 s would outlast the 30-s task watchdog
     http.setConnectTimeout(5000);
     http.setTimeout(5000);
-    if (!(tls ? http.begin(secure, url) : http.begin(plain, url))) return false;
+    if (!http.begin(secure, url)) return false;
     http.addHeader("X-Pasport-Fw", FW_VERSION);
     return true;
 }
 
 static int http_request(const String &path, const uint8_t *body, size_t len, String *response) {
     WiFiClientSecure secure;
-    WiFiClient plain;
     HTTPClient http;
-    if (!http_begin(http, secure, plain, path)) return -1;
+    if (!http_begin(http, secure, path)) return -1;
     int code;
     if (body) {
         http.addHeader("Content-Type", "application/octet-stream");
@@ -99,16 +98,43 @@ int net_get(const String &path, String *body) { return http_request(path, nullpt
 
 int net_get_bin(const String &path, uint8_t *out, size_t len) {
     WiFiClientSecure secure;
-    WiFiClient plain;
     HTTPClient http;
-    if (!http_begin(http, secure, plain, path)) return -1;
+    if (!http_begin(http, secure, path)) return -1;
     int code = http.GET();
     if (code == 200 && (http.getSize() != (int)len || http.getStreamPtr()->readBytes(out, len) != len)) code = -2;
     http.end();
     return code;
 }
 
+// Certificate validation needs a plausible clock even when UDP/SNTP is blocked.
+// The build date is only a TLS bootstrap, NEVER permission to sign measurement packets.
+// configTime(0, 0, ...) sets TZ to UTC before this function is called.
+static void tls_clock_bootstrap() {
+    if ((uint32_t)time(nullptr) > VALID_UNIX) return;
+    const char *months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    char month[4] = {};
+    int day, year, hour, minute, second;
+    if (sscanf(__DATE__, "%3s %d %d", month, &day, &year) != 3 ||
+        sscanf(__TIME__, "%d:%d:%d", &hour, &minute, &second) != 3) return;
+    const char *m = strstr(months, month);
+    if (!m) return;
+    struct tm built = {};
+    built.tm_year = year - 1900;
+    built.tm_mon = (m - months) / 3;
+    built.tm_mday = day;
+    built.tm_hour = hour;
+    built.tm_min = minute;
+    built.tm_sec = second;
+    struct timeval tv = {mktime(&built), 0};
+    settimeofday(&tv, nullptr);
+}
+
+static void on_sntp_sync(struct timeval *tv) {
+    s_time_synced = tv && tv->tv_sec > VALID_UNIX;
+}
+
 static bool time_from_server() {
+    tls_clock_bootstrap();
     String body;
     int code = http_request("/v1/time", nullptr, 0, &body);
     if (code != 200) {
@@ -121,6 +147,7 @@ static bool time_from_server() {
     if (unix <= VALID_UNIX) return false;
     struct timeval tv = {(time_t)unix, 0};
     settimeofday(&tv, nullptr);
+    s_time_synced = true;
     LOGI("time", "set from GET /v1/time");
     return true;
 }
@@ -135,7 +162,7 @@ struct Ack {
 static esp_mqtt_client_handle_t s_mqtt = nullptr;
 static volatile bool s_connected = false, s_subscribed = false;
 static QueueHandle_t s_acks;
-static String s_topic_base, s_topic_ack, s_topic_status, s_mqtt_uri;
+static String s_topic_base, s_topic_ack, s_topic_status, s_mqtt_uri, s_mqtt_pass;
 static char s_mqtt_id[17] = "";
 static volatile uint32_t s_sent_records = 0;
 
@@ -167,6 +194,8 @@ static void mqtt_event(void *, esp_event_base_t, int32_t event_id, void *event_d
             if (deserializeJson(doc, ev->data, ev->data_len) != DeserializationError::Ok) break;
             const char *batch = doc["batch"] | "";
             if (strlen(batch) != 8) break;
+            uint8_t batch_bytes[4];
+            if (!parse_hex(String(batch), batch_bytes, sizeof batch_bytes)) break;
             Ack a;
             a.batch = strtoul(batch, nullptr, 16);
             a.status = doc["status"] | 0;
@@ -185,10 +214,9 @@ static void mqtt_event(void *, esp_event_base_t, int32_t event_id, void *event_d
     }
 }
 
-static void mqtt_start() {
+static bool mqtt_start() {
     String url = server_url();
-    if (url.startsWith("https://")) s_mqtt_uri = "wss://" + url.substring(8) + PSP_MQTT_PATH;
-    else s_mqtt_uri = "ws://" + url.substring(7) + PSP_MQTT_PATH;
+    s_mqtt_uri = "wss://" + url.substring(8) + PSP_MQTT_PATH;
     memcpy(s_mqtt_id, g_id.id_hex, sizeof s_mqtt_id);
     s_topic_base = String("pasport/v1/") + device_topic_branch() + "/" + g_id.id_hex;
     s_topic_ack = s_topic_base + "/ack";
@@ -200,7 +228,8 @@ static void mqtt_start() {
     cfg.cert_pem = ISRG_ROOT_X1_PEM;
     cfg.client_id = s_mqtt_id;
     cfg.username = PSP_MQTT_USER;
-    cfg.password = PSP_MQTT_PASS;
+    s_mqtt_pass = store_get_str("mqtt_pass", PSP_MQTT_PASS);
+    cfg.password = s_mqtt_pass.c_str();
     cfg.keepalive = 30;
     cfg.disable_clean_session = 0;
     cfg.buffer_size = 8192;
@@ -210,9 +239,16 @@ static void mqtt_start() {
     cfg.lwt_qos = 1;
     cfg.lwt_retain = 1;
     s_mqtt = esp_mqtt_client_init(&cfg);
-    esp_mqtt_client_register_event(s_mqtt, (esp_mqtt_event_id_t)ESP_EVENT_ANY_ID, mqtt_event, nullptr);
-    esp_mqtt_client_start(s_mqtt);
+    if (!s_mqtt) { LOGE("mqtt", "client allocation failed"); return false; }
+    if (esp_mqtt_client_register_event(s_mqtt, (esp_mqtt_event_id_t)ESP_EVENT_ANY_ID, mqtt_event, nullptr) != ESP_OK ||
+        esp_mqtt_client_start(s_mqtt) != ESP_OK) {
+        esp_mqtt_client_destroy(s_mqtt);
+        s_mqtt = nullptr;
+        LOGE("mqtt", "client start failed");
+        return false;
+    }
     LOGI("mqtt", "connecting to %s", s_mqtt_uri.c_str());
+    return true;
 }
 
 // ---- batches --------------------------------------------------------------------------------------------
@@ -220,7 +256,8 @@ static void mqtt_start() {
 static uint8_t s_batch_buf[BATCH_MAX * PSP_PACKET_LEN];
 static struct {
     bool active;
-    uint32_t batch, sent_ms, dropped_at_send;
+    uint32_t batch, sent_ms;
+    uint64_t through;
     size_t n;
 } s_pending = {};
 static uint32_t s_next_batch = 0, s_next_try_ms = 0, s_backoff_s = 0, s_last_send_ms = 0;
@@ -234,8 +271,7 @@ static void backoff(const char *why) {
 // Removes the records the server answered for. Records lost to queue overflow meanwhile were the oldest,
 // i.e. the ones in flight.
 static void done(size_t n) {
-    uint32_t lost = q_dropped() - s_pending.dropped_at_send;
-    q_pop(n > lost ? n - lost : 0);
+    q_ack(s_pending.through);
     s_sent_records += n;
     s_backoff_s = 0;
     s_next_try_ms = 0;
@@ -258,11 +294,12 @@ static void handle_status(int status, int n, int accepted, int duplicates, int r
 
 #if !PSP_USE_MQTT
 static void send_https() {
-    size_t n = q_peek(s_batch_buf, BATCH_MAX), len;
+    uint64_t through;
+    size_t n = q_snapshot(s_batch_buf, BATCH_MAX, &through), len;
     if (!n) return;
     const uint8_t *wire = device_wire(s_batch_buf, n, &len);
     if (!wire) return;
-    s_pending = {true, 0, millis(), q_dropped(), n};
+    s_pending = {true, 0, millis(), through, n};
     String body;
     int code = http_request(device_http_path(), wire, len, &body);
     JsonDocument doc;
@@ -294,7 +331,8 @@ static void batches_tick() {
     }
     if (s_pending.active || !s_connected || !s_subscribed) return;
     if (millis() - s_last_send_ms < SEND_PERIOD_MS || (s_next_try_ms && (int32_t)(millis() - s_next_try_ms) < 0)) return;
-    size_t n = q_peek(s_batch_buf, BATCH_MAX), len;
+    uint64_t through;
+    size_t n = q_snapshot(s_batch_buf, BATCH_MAX, &through), len;
     if (!n) return;
     s_last_send_ms = millis();
     const uint8_t *wire = device_wire(s_batch_buf, n, &len);
@@ -302,7 +340,7 @@ static void batches_tick() {
     uint32_t batch = s_next_batch++;
     char topic[96];
     snprintf(topic, sizeof topic, "%s/packets/%08lx", s_topic_base.c_str(), (unsigned long)batch);
-    s_pending = {true, batch, millis(), q_dropped(), n};
+    s_pending = {true, batch, millis(), through, n};
     if (esp_mqtt_client_publish(s_mqtt, topic, (const char *)wire, len, 1, 0) < 0) {
         s_pending.active = false;
         backoff("publish failed");
@@ -349,6 +387,7 @@ static void net_task(void *) {
                 LOGI("wifi", "connected");
                 wifi_backoff = 1;
                 if (!sntp_started) {
+                    sntp_set_time_sync_notification_cb(on_sntp_sync);
                     configTime(0, 0, "pool.ntp.org", "time.google.com");  // re-syncs every hour by itself
                     sntp_started = true;
                 }
@@ -392,8 +431,8 @@ static void net_task(void *) {
             mqtt_started = false;
         }
         if (!mqtt_started) {
-            mqtt_start();
-            mqtt_started = true;
+            mqtt_started = mqtt_start();
+            if (!mqtt_started) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
         }
 #endif
         batches_tick();
@@ -403,6 +442,7 @@ static void net_task(void *) {
 
 void net_start() {
     s_acks = xQueueCreate(8, sizeof(Ack));
+    configASSERT(s_acks);
     s_next_batch = esp_random();  // a late ack from before a restart cannot delete new records
     xTaskCreatePinnedToCore(net_task, "net", 8192, nullptr, 2, nullptr, 0);
 }

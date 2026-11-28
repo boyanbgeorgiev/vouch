@@ -18,11 +18,17 @@ typedef struct {
     uint32_t res;   // upper bound of the reserved block (inclusive)
 } psp_counter;
 
-// At start: next = ctr_res + 1; ctr_res += 64. Always returns 1 (persist res).
+// At start: next = ctr_res + 1; ctr_res += 64. Returns 1 (persist res), or -1 on exhaustion.
 int psp_counter_boot(psp_counter *c, uint32_t stored_res);
 
-// Before every signature: if next > res, res += 64 and returns 1 (persist res); *out = next++.
+// Before every signature: if next > res, res += 64 and returns 1 (persist res); otherwise 0.
+// On success *out = next++; on exhaustion returns -1 without changing state or output.
 int psp_counter_take(psp_counter *c, uint32_t *out);
+
+// Transactional adapters: never publish a counter/state until required reservation was committed.
+typedef int (*psp_counter_persist_fn)(uint32_t reservation, void *context);
+int psp_counter_boot_persist(psp_counter *c, uint32_t stored_res, psp_counter_persist_fn persist, void *context);
+int psp_counter_take_persist(psp_counter *c, uint32_t *out, psp_counter_persist_fn persist, void *context);
 
 #ifdef __cplusplus
 }

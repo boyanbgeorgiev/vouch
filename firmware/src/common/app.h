@@ -35,12 +35,13 @@ extern Identity g_id;
 
 void store_begin();                 // reads NVS, checks the stored certificate, boots the counter
 bool store_keygen(bool force);      // false: a key exists and force is not set
-psp_result store_setcert(const uint8_t cert[PSP_CERT_LEN]);
-void store_set_cal(int16_t cdb);
-void store_set_str(const char *key, const char *value);  // url, ssid, pass
+bool store_healthy();
+bool store_setcert(const uint8_t cert[PSP_CERT_LEN], psp_result &validation);
+bool store_set_cal(int16_t cdb);
+bool store_set_str(const char *key, const char *value);  // url, ssid, pass; includes empty strings
 String store_get_str(const char *key, const char *fallback);
 uint8_t store_get_u8(const char *key, uint8_t fallback);
-void store_set_u8(const char *key, uint8_t value);
+bool store_set_u8(const char *key, uint8_t value);
 int16_t store_get_i16(const char *key, int16_t fallback);
 uint32_t counter_last();            // the last counter handed out (0 if none)
 String server_url();
@@ -54,10 +55,10 @@ bool sign_packet(psp_packet_fields &fields, uint8_t out[PSP_PACKET_LEN]);
 #define PSP_BATCH_MAX 32  // records per batch (spec/mqtt.md §2)
 void q_init();
 void q_push(const uint8_t p[PSP_PACKET_LEN]);
-size_t q_peek(uint8_t *out, size_t max_records);  // copies up to max_records from the head
-void q_pop(size_t n);
+size_t q_snapshot(uint8_t *out, size_t max_records, uint64_t *through);
+void q_ack(uint64_t through);  // removes only records covered by this snapshot, atomically
+void q_clear();                // preserves sequence tokens across identity changes
 size_t q_count();
-uint32_t q_dropped();
 
 // ---- time (§7.2, §7.5) -----------------------------------------------------------------------------------
 bool time_valid();               // unix > 1767225600 (2026-01-01)

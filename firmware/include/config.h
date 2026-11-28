@@ -4,7 +4,7 @@
 
 #include "root_pub.h"  // ROOT_PUB, ROOT_KEY_ID (tools/provision.py init-root)
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 
 #ifndef PSP_DEVICE_TYPE
 #error "PSP_DEVICE_TYPE must be 1 (station) or 2 (badge); set by platformio.ini"
@@ -26,9 +26,12 @@
 // is provisioned, SETSTATION <device_id> over the serial port sets it in NVS (`station`) without a rebuild.
 #define STATION_ID ""
 
-// ---- pins: DOIT ESP32 DevKit V1 (SPEC §3.2, §3.3). They do not apply to the Arduino Nano ESP32. ----------
-#define PIN_BUTTON 0  // BOOT
+// Actual breadboard wiring: classic WROOM station, Waveshare S3 Nano badge. All numbers are raw GPIO.
 #if PSP_DEVICE_TYPE == 1
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+#error "The station wiring requires a classic ESP32-WROOM board"
+#endif
+#define PIN_BUTTON 0  // WROOM BOOT button
 #define PIN_OW_TG 4
 #define PIN_OW_TNWB 13
 #define PIN_SDA 21
@@ -37,13 +40,20 @@
 #define PIN_LED_YELLOW 26
 #define PIN_LED_RED 27
 #define PIN_BUZZER 33
-#define SHT31_ADDR 0x44
+#define PIN_DHT 14
+// No display is fitted. Set to 1 only after connecting an SSD1306 to GPIO21/22.
+#ifndef PSP_HAS_OLED
+#define PSP_HAS_OLED 0
+#endif
 #define OLED_ADDR 0x3C
 #else
-#define PIN_LED 2
-#define PIN_I2S_WS 25
-#define PIN_I2S_SCK 26
-#define PIN_I2S_SD 33
+#if !defined(CONFIG_IDF_TARGET_ESP32S3)
+#error "The badge wiring requires the Waveshare ESP32-S3 Nano profile"
+#endif
+#define PIN_LED 48       // Nano D13 / yellow SCK LED (not the RGB LED)
+#define PIN_I2S_WS 5     // Nano D2
+#define PIN_I2S_SCK 6    // Nano D3
+#define PIN_I2S_SD 7     // Nano D4
 // SPEC §3.3: some ESP-IDF 4.x versions swap left and right. If the samples are only zeros, set this to 1
 // (RIGHT), or write NVS `i2s_ch` = 1, which wins over this default.
 #define I2S_CHANNEL_DEFAULT 0  // 0 = LEFT (L/R to GND), 1 = RIGHT

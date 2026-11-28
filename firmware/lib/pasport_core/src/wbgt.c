@@ -35,6 +35,7 @@ double psp_workload_m(psp_workload w) { return (unsigned)w < PSP_WL_COUNT ? WL_M
 double psp_clothing_cav(psp_clothing c) { return (unsigned)c < PSP_CL_COUNT ? CL_CAV[c] : NAN; }
 
 double psp_wbgt(double tg, double tnwb, double ta, int outdoor) {
+    if (!isfinite(tg) || !isfinite(tnwb) || !isfinite(ta)) return NAN;
     if (outdoor) return 0.7 * tnwb + 0.2 * tg + 0.1 * ta;
     return 0.7 * tnwb + 0.3 * tg;
 }

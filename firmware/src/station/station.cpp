@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The station "Black Ball" (SPEC §3.2, §7.3, F-01..F-04): Tg and Tnwb on two DS18B20 buses, Ta and RH from the
-// SHT31, a mean per interval, one signed type-1 packet per interval, local status on 3 LEDs + buzzer (A-04 with
-// the NVS defaults wl/cl/ac) and an optional OLED. All I2C traffic (SHT31 and OLED) stays in sensor_task.
-#include <Adafruit_SHT31.h>
+// DHT22, a mean per interval, one signed type-1 packet per interval, local status on 3 LEDs + buzzer (A-04 with
+// the NVS defaults wl/cl/ac) and an optional OLED. Only the OLED uses I2C, from sensor_task.
+#include <DHT.h>
 #include <Adafruit_SSD1306.h>
 #include <DallasTemperature.h>
 #include <OneWire.h>
@@ -17,9 +17,11 @@
 
 static OneWire s_ow_tg(PIN_OW_TG), s_ow_tnwb(PIN_OW_TNWB);  // separate buses: Tg and Tnwb cannot swap (§3.2)
 static DallasTemperature s_ds_tg(&s_ow_tg), s_ds_tnwb(&s_ow_tnwb);
-static Adafruit_SHT31 s_sht;
+static DHT s_dht(PIN_DHT, DHT22);
 static Adafruit_SSD1306 s_oled(128, 64, &Wire, -1);
-static bool s_has_sht = false, s_has_oled = false;
+static bool s_has_oled = false;
+static volatile uint32_t s_test_until = 0;
+static volatile uint8_t s_test_outputs = 0;
 
 // ---- the interval accumulator ----------------------------------------------------------------------------
 
@@ -91,9 +93,10 @@ static void update_status(double wbgt, uint32_t now) {
 // ---- tasks ----------------------------------------------------------------------------------------------
 
 static float read_ds(DallasTemperature &ds, int16_t offset_cdeg) {
+    // Only read after a completed conversion. 85 C is also a legitimate measured temperature.
+    if (!ds.isConversionComplete()) return NAN;
     float t = ds.getTempCByIndex(0);
-    // -127 = no answer; exactly 85.0 is the power-on value of a conversion that did not run (N-04: NaN, never 0)
-    if (t == DEVICE_DISCONNECTED_C || t == 85.0f || t < -55.0f || t > 125.0f) return NAN;
+    if (t == DEVICE_DISCONNECTED_C || !isfinite(t) || t < -55.0f || t > 125.0f) return NAN;
     return t + offset_cdeg / 100.0f;
 }
 
@@ -132,6 +135,7 @@ static void oled_draw() {
 static void sensor_task(void *) {
     esp_task_wdt_add(nullptr);
     int16_t off_tg = store_get_i16("off_tg", 0), off_tnwb = store_get_i16("off_tnwb", 0);
+    vTaskDelay(pdMS_TO_TICKS(2100));  // bare DHT22 power-on settling
     for (;;) {
         esp_task_wdt_reset();
         // on the 2-s grid, so the conversion never crosses an interval boundary (multiples of 10 s)
@@ -139,23 +143,22 @@ static void sensor_task(void *) {
         gettimeofday(&tv, nullptr);
         uint32_t wait_ms = (uint32_t)((2 - tv.tv_sec % 2) * 1000 - tv.tv_usec / 1000);
         vTaskDelay(pdMS_TO_TICKS(wait_ms ? wait_ms : 1));
-        uint32_t t = now_unix();
+        uint32_t t = now_unix(), gen = time_generation();
         s_ds_tg.requestTemperatures();  // non-blocking (setWaitForConversion(false))
         s_ds_tnwb.requestTemperatures();
         vTaskDelay(pdMS_TO_TICKS(800));  // 12-bit conversion: up to 750 ms
         float v[4] = {read_ds(s_ds_tg, off_tg), read_ds(s_ds_tnwb, off_tnwb), NAN, NAN};
-        if (!s_has_sht) s_has_sht = s_sht.begin(SHT31_ADDR);
-        if (s_has_sht) {
-            float ta, rh;
-            if (s_sht.readBoth(&ta, &rh) && !isnan(ta) && !isnan(rh)) {
-                v[2] = ta;
-                v[3] = rh;
-            }
-        }
+        // The library caches one DHT transaction for both values and enforces its 2-s minimum period.
+        float ta = s_dht.readTemperature(), rh = s_dht.readHumidity();
+        if (isfinite(ta) && ta >= -40 && ta <= 80) v[2] = ta;
+        if (isfinite(rh) && rh >= 0 && rh <= 100) v[3] = rh;
+        xSemaphoreTake(s_lock, portMAX_DELAY);
         memcpy(s_now, v, sizeof v);
-        if (time_valid() && g_id.has_cert && g_state == ST_RUN) {
+        xSemaphoreGive(s_lock);
+        if (time_valid() && gen == time_generation() && now_unix() >= t && now_unix() - t < 2 &&
+            g_id.has_cert && g_state == ST_RUN) {
             xSemaphoreTake(s_lock, portMAX_DELAY);
-            acc_roll(t / g_id.cf.interval_s, time_generation());
+            acc_roll(t / g_id.cf.interval_s, gen);
             for (int i = 0; i < 4; i++) {
                 if (isnan(v[i])) continue;  // an error is not counted (§7.3)
                 s_acc.sum[i] += v[i];
@@ -185,7 +188,7 @@ static void packet_task(void *) {
             ready = true;
         }
         xSemaphoreGive(s_lock);
-        if (!ready) continue;
+        if (!ready || c.gen != time_generation()) continue;
 
         psp_packet_fields f = {};
         f.time = c.k * interval;
@@ -220,6 +223,22 @@ const uint8_t *device_wire(const uint8_t *packets, size_t n, size_t *len) {
 bool device_sensor_error() { return s_sensor_err; }
 
 bool device_command(const String &cmd, const String &args) {
+    if (cmd == "SENSORS") {
+        float v[4];
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        memcpy(v, s_now, sizeof v);
+        xSemaphoreGive(s_lock);
+        serial_reply("OK Tg=%.2f Tnwb=%.2f Ta=%.2f RH=%.1f", v[0], v[1], v[2], v[3]);
+        return true;
+    }
+    if (cmd == "TEST") {
+        uint8_t mask = args == "GREEN" ? 1 : args == "YELLOW" ? 2 : args == "RED" ? 4 : args == "BUZZER" ? 8 : 0;
+        if (!mask) { serial_reply("ERR usage: TEST GREEN|YELLOW|RED|BUZZER"); return true; }
+        s_test_outputs = mask;
+        s_test_until = millis() + (mask == 8 ? 200 : 1000);
+        serial_reply("OK test");
+        return true;
+    }
     if (cmd == "SETWL") {
         char wl[16] = "", cl[16] = "";
         int ac = -1;
@@ -232,9 +251,10 @@ bool device_command(const String &cmd, const String &args) {
             serial_reply("ERR unknown workload or clothing");
             return true;
         }
-        store_set_u8("wl", (uint8_t)w);
-        store_set_u8("cl", (uint8_t)c);
-        store_set_u8("ac", (uint8_t)ac);
+        if (!store_set_u8("wl", (uint8_t)w) || !store_set_u8("cl", (uint8_t)c) || !store_set_u8("ac", (uint8_t)ac)) {
+            serial_reply("ERR storage");
+            return true;
+        }
         serial_reply("OK wl=%s cl=%s ac=%d", wl, cl, ac);
         return true;
     }
@@ -252,6 +272,12 @@ static void leds(bool g, bool y, bool r) {
 }
 
 void device_indicate(uint32_t ms) {
+    if ((int32_t)(millis() - s_test_until) < 0) {
+        leds(s_test_outputs & 1, s_test_outputs & 2, s_test_outputs & 4);
+        digitalWrite(PIN_BUZZER, (s_test_outputs & 8) != 0);
+        return;
+    }
+    if (s_test_outputs) { s_test_outputs = 0; digitalWrite(PIN_BUZZER, LOW); }
     // buzzer: 100 ms per pattern bit; STOP adds 1 s every minute
     static uint32_t buzz_step = 0, last_minute = 0;
     if (s_status == PSP_ST_BLACK && g_state == ST_RUN && time_valid()) {
@@ -297,6 +323,7 @@ void device_indicate(uint32_t ms) {
 
 void device_setup() {
     s_lock = xSemaphoreCreateMutex();
+    configASSERT(s_lock);
     psp_w5_reset(&s_w5);
     pinMode(PIN_LED_GREEN, OUTPUT);
     pinMode(PIN_LED_YELLOW, OUTPUT);
@@ -304,16 +331,19 @@ void device_setup() {
     pinMode(PIN_BUZZER, OUTPUT);
     digitalWrite(PIN_BUZZER, LOW);
     pinMode(PIN_BUTTON, INPUT_PULLUP);
-    Wire.begin(PIN_SDA, PIN_SCL);
     for (DallasTemperature *ds : {&s_ds_tg, &s_ds_tnwb}) {
         ds->begin();
         ds->setResolution(12);
         ds->setWaitForConversion(false);
     }
-    s_has_sht = s_sht.begin(SHT31_ADDR);
-    s_has_oled = s_oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);  // SHOULD (F-04): runs without it
-    LOGI("sensor", "DS18B20 Tg %d, Tnwb %d, SHT31 %s, OLED %s", s_ds_tg.getDeviceCount(), s_ds_tnwb.getDeviceCount(),
-         s_has_sht ? "ok" : "missing", s_has_oled ? "ok" : "missing");
+    s_dht.begin();
+    if (PSP_HAS_OLED) {
+        Wire.begin(PIN_SDA, PIN_SCL);
+        Wire.beginTransmission(OLED_ADDR);
+        s_has_oled = Wire.endTransmission() == 0 && s_oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR, true, false);
+    }
+    LOGI("sensor", "DS18B20 Tg %d, Tnwb %d, DHT22 GPIO%d, OLED %s", s_ds_tg.getDeviceCount(), s_ds_tnwb.getDeviceCount(),
+         PIN_DHT, s_has_oled ? "ok" : "disabled/missing");
     xTaskCreatePinnedToCore(sensor_task, "sensor", 4096, nullptr, 3, nullptr, 1);
     xTaskCreatePinnedToCore(packet_task, "packet", 6144, nullptr, 3, nullptr, 1);
 }

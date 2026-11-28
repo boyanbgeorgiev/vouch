@@ -7,6 +7,7 @@
 #include <stdarg.h>
 
 #include "app.h"
+#include <ArduinoJson.h>
 
 volatile AppState g_state = ST_BOOT;
 static SemaphoreHandle_t s_out_lock;
@@ -70,9 +71,9 @@ static void cmd_info() {
     char pub[65] = "";
     if (g_id.has_seed)
         for (int i = 0; i < 32; i++) sprintf(pub + 2 * i, "%02x", g_id.pub[i]);
-    serial_reply("OK type=%d id=%s pub=%s cert=%d ctr=%lu url=%s fw=%s", PSP_DEVICE_TYPE,
+    serial_reply("OK type=%d id=%s pub=%s cert=%d ctr=%lu url=%s fw=%s storage=%s", PSP_DEVICE_TYPE,
                  g_id.has_seed ? g_id.id_hex : "", pub, g_id.has_cert ? 1 : 0, (unsigned long)counter_last(),
-                 server_url().c_str(), FW_VERSION);
+                 server_url().c_str(), FW_VERSION, store_healthy() ? "ok" : "error");
 }
 
 static void handle_command(String line) {
@@ -89,31 +90,48 @@ static void handle_command(String line) {
     } else if (cmd == "KEYGEN") {
         bool force = args.equalsIgnoreCase("FORCE");
         if (!args.isEmpty() && !force) return serial_reply("ERR usage: KEYGEN [FORCE]");
-        if (!store_keygen(force)) return serial_reply("ERR exists");
+        if (!store_keygen(force)) return serial_reply(store_healthy() ? "ERR exists" : "ERR storage");
         g_state = ST_PROVISION;  // a new identity has no certificate
         serial_reply("OK id=%s", g_id.id_hex);
     } else if (cmd == "SETCERT") {
         uint8_t cert[PSP_CERT_LEN];
         if (!g_id.has_seed) return serial_reply("ERR no key: KEYGEN first");
         if (!parse_hex(args, cert, sizeof cert)) return serial_reply("ERR cert must be 260 hex characters");
-        psp_result r = store_setcert(cert);
+        psp_result r;
+        bool stored = store_setcert(cert, r);
         if (r == PSP_ERR_CAL_MISMATCH) return serial_reply("ERR cal: cal_offset_cdb differs from SETCAL");
         if (r != PSP_OK) return serial_reply("ERR E-%02d", (int)r);
+        if (!stored) return serial_reply("ERR storage");
         if (g_state == ST_PROVISION) g_state = ST_WIFI;
         serial_reply("OK cert interval=%u scale=%u", g_id.cf.interval_s, g_id.cf.time_scale);
     } else if (cmd == "SETURL") {
-        if (!(args.startsWith("https://") || args.startsWith("http://")) || args.length() > 120)
-            return serial_reply("ERR url must start with https:// or http://");
+        if (!args.startsWith("https://") || args.length() <= 8 || args.length() > 120)
+            return serial_reply("ERR url must start with https://");
         while (args.endsWith("/")) args.remove(args.length() - 1);
-        store_set_str("url", args.c_str());
+        if (!store_set_str("url", args.c_str())) return serial_reply("ERR storage");
         serial_reply("OK url=%s (REBOOT to reconnect)", args.c_str());
     } else if (cmd == "SETWIFI") {
-        int s2 = args.indexOf(' ');
-        if (s2 <= 0) return serial_reply("ERR usage: SETWIFI <ssid> <pass>");
-        store_set_str("ssid", args.substring(0, s2).c_str());
-        store_set_str("pass", args.substring(s2 + 1).c_str());
+        String ssid, pass;
+        if (args.startsWith("{")) {
+            JsonDocument doc;
+            if (deserializeJson(doc, args) != DeserializationError::Ok || !doc["ssid"].is<const char *>() || !doc["pass"].is<const char *>())
+                return serial_reply("ERR SETWIFI JSON needs ssid and pass strings");
+            ssid = doc["ssid"].as<const char *>();
+            pass = doc["pass"].as<const char *>();
+        } else {
+            int s2 = args.indexOf(' ');
+            if (s2 <= 0) return serial_reply("ERR usage: SETWIFI <ssid> <pass> or JSON");
+            ssid = args.substring(0, s2);
+            pass = args.substring(s2 + 1);
+        }
+        if (ssid.isEmpty() || ssid.length() > 32 || pass.length() > 64) return serial_reply("ERR invalid Wi-Fi lengths");
+        if (!store_set_str("ssid", ssid.c_str()) || !store_set_str("pass", pass.c_str())) return serial_reply("ERR storage");
         WiFi.disconnect();  // the state machine reconnects with the new network
         serial_reply("OK wifi");
+    } else if (cmd == "SETMQTT") {
+        if (args.isEmpty() || args.length() > 128) return serial_reply("ERR usage: SETMQTT <password>");
+        if (!store_set_str("mqtt_pass", args.c_str())) return serial_reply("ERR storage");
+        serial_reply("OK mqtt (REBOOT to reconnect)");
     } else if (cmd == "REBOOT") {
         serial_reply("OK reboot");
         Serial.flush();
@@ -127,10 +145,8 @@ static void handle_command(String line) {
 // ---- indication task -------------------------------------------------------------------------------------
 
 static void indication_task(void *) {
-    uint32_t ms = 0;
     for (;;) {
-        device_indicate(ms);
-        ms += 50;
+        device_indicate(millis());
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
