@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, type SiteInfoDto, type SiteStatusDto, type TeamStatusDto } from "../../api";
 import { useI18n } from "../../i18n";
 import { onTour } from "../../tour/mode";
-import { Banner, heatTone, LangSwitch, Live, Mark, PhaseBar, Status, useTween } from "../../ui/ui";
+import { Banner, heatTone, LangSwitch, Live, Mark, PhaseBar, RoleTabs, Status, useTween } from "../../ui/ui";
 
 const WORKLOAD_ICON: Record<string, string> = { rest: "○", light: "◔", moderate: "◑", heavy: "◕", very_heavy: "●" };
 
@@ -49,6 +49,7 @@ export default function Board() {
 
   return (
     <div className={`board ${fresh ? "" : "board-grey"}`}>
+      <RoleTabs />
       <header className="board-top">
         <h1><Mark light />{info?.name ?? t("board.title")}</h1>
         <div className="board-clock" aria-label={t("board.clock")}>{time(now)}</div>

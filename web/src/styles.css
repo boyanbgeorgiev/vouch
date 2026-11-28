@@ -59,6 +59,16 @@ a.btn-block:hover::after { transform: translate(3px, -50%) rotate(45deg); }
 
 /* the language switch: two halves of one control */
 .lang { display: inline-flex; flex: none; }
+/* the three parts of the platform: tabs above the page's own header (wallet, board, site) */
+.roles { display: flex; gap: var(--s-4); margin-bottom: var(--s-3); border-bottom: var(--line) solid var(--rule); }
+.role { display: inline-flex; align-items: center; min-height: var(--target); margin-bottom: calc(-1 * var(--line)); border-bottom: 2.5px solid transparent; color: var(--ink-soft); font-size: var(--text-small); font-weight: 650; text-decoration: none; transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+.role:hover { color: var(--ink); }
+.role-on { color: var(--ink); border-bottom-color: var(--ink); }
+.role:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.board .roles { border-bottom-color: color-mix(in srgb, var(--paper) 30%, transparent); margin-bottom: 0.5em; }
+.board .role { color: var(--ink-faint); }
+.board .role:hover, .board .role-on { color: var(--paper); }
+.board .role-on { border-bottom-color: var(--paper); }
 .chip { min-height: var(--target); min-width: var(--target); border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-small); font-weight: 650; letter-spacing: 0.04em; cursor: pointer; }
 .chip:first-child { border-radius: var(--r-control) 0 0 var(--r-control); }
 .chip:last-child { border-radius: 0 var(--r-control) var(--r-control) 0; }

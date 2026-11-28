@@ -2,7 +2,7 @@
 // /wallet — the worker's passport (SPEC §9.4). First run and pairing, then four tabs.
 import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n";
-import { Banner, Card, Disclaimer, Icon, LangSwitch, Live, Logo, Mark } from "../../ui/ui";
+import { Banner, Card, Disclaimer, Icon, LangSwitch, Live, Logo, Mark, RoleTabs } from "../../ui/ui";
 import { Intro } from "./Intro";
 import { pairBadge, parseBadgeSticker } from "./logic";
 import { Passport } from "./Passport";
@@ -44,6 +44,7 @@ function Shell({ tab: shown, qr }: { tab?: Tab; qr?: ShareRow | null }) {
   if (!today.paired) return <Onboarding />;
   return (
     <div className="page page-wallet">
+      <RoleTabs />
       <header className="top">
         <h1><Mark />{t(`wallet.tab.${tab}`)}</h1>
         <LangSwitch />
@@ -77,6 +78,7 @@ function Onboarding() {
   if (pairing) return <Pair onBack={() => setPairing(false)} />;
   return (
     <div className="page page-wallet">
+      <RoleTabs />
       <header className="top">
         <h1><Logo /></h1>
         <LangSwitch />
@@ -114,6 +116,7 @@ function Pair({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="page page-wallet">
+      <RoleTabs />
       <header className="top">
         <h1><Mark />{t("pair.title")}</h1>
         <button type="button" className="btn" onClick={onBack}>{t("common.back")}</button>

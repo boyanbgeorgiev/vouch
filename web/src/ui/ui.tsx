@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Shared pieces. Every status is colour + icon + word (SPEC §9.8, N-06).
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { LANGS, useI18n } from "../i18n";
+import { TOUR } from "../tour/mode";
 
 export type Tone = "green" | "yellow" | "orange" | "red" | "black" | "grey";
 const ICON: Record<Tone, string> = { green: "✓", yellow: "!", orange: "!", red: "✕", black: "■", grey: "—" };
@@ -38,6 +40,26 @@ export function LangSwitch() {
         </button>
       ))}
     </div>
+  );
+}
+
+const ROLES = ["wallet", "board", "site"] as const;
+
+/**
+ * The three parts of the platform, one tap apart: the worker's wallet, the foreman's board, the employer's site.
+ * A page shown in a frame (the stage's phone, the deck's walk-through) has no such tabs: there it is one device.
+ */
+export function RoleTabs() {
+  const { t } = useI18n();
+  const { pathname } = useLocation();
+  if (TOUR || window.top !== window) return null;
+  return (
+    <nav className="roles" aria-label={t("roles.label")}>
+      {ROLES.map((r) => {
+        const on = pathname === `/${r}` || pathname.startsWith(`/${r}/`);
+        return <Link key={r} to={`/${r}`} className={on ? "role role-on" : "role"} aria-current={on ? "page" : undefined}>{t(`home.${r}`)}</Link>;
+      })}
+    </nav>
   );
 }
 
