@@ -129,8 +129,8 @@ export const SLIDES: SlideDef[] = [
     secs: 7,
     cue: "Ключодържателите са раздадени преди началото. Топката и значката са на масата.",
     say: ["Добър ден. Ние сме Vouch: доказателство за шума и жегата, в които работиш. Ключодържателят пред вас води към живата платформа. Сканирайте го."],
-    // The cover says what the product is before anyone speaks. The three sentences of the slogan are the
-    // three parts of the talk, so here they are only the labels under the line; they close the talk whole.
+    // The cover says what the product is before anyone speaks, and under the line what each side gets from it:
+    // the worker, the company and the doctor. The slogan closes the talk.
     body: () => (
       <div className="pt-cover">
         <div className="pt-cover-main">
@@ -146,7 +146,7 @@ export const SLIDES: SlideDef[] = [
           <div className="an-pop" style={i(6)}><Qr label="Ключодържателят води тук" /></div>
         </div>
         <ul className="pt-cover-three">
-          {([["Обектът", "е публичен"], ["Тялото", "е твое"], ["Доказателството", "оцелява"]] as const).map(([what, how], n) => (
+          {([["Работникът", "доказателство в джоба"], ["Фирмата", "кога екипът да почива"], ["Лекарят", "проверка без профил"]] as const).map(([what, how], n) => (
             <li key={what} className="an" style={i(9 + n)}><span className="pt-label">{what}</span><b>{how}</b></li>
           ))}
         </ul>
