@@ -34,11 +34,10 @@ const STATUS_ICONS = (
 );
 
 /**
- * A real page of this app inside a drawn iPhone (402 pt wide glass, status bar, Dynamic Island, home
- * indicator), scaled to the width of its column. The page gets the phone's bottom safe area as --safe-bottom,
- * like env(safe-area-inset-bottom) on the real device, so its tab bar clears the home indicator.
+ * The drawn iPhone 16 Pro (402 pt wide glass, status bar, Dynamic Island, side keys, home indicator), scaled to
+ * the width of its column. It holds a live page on the stage and a still screen in the deck.
  */
-export function Phone({ src, title, hidden }: { src: string; title: string; hidden?: boolean }) {
+export function PhoneFrame({ children, hidden }: { children: ReactNode; hidden?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [clock, setClock] = useState(() => new Date());
@@ -64,11 +63,23 @@ export function Phone({ src, title, hidden }: { src: string; title: string; hidd
         <div className="iphone-glass">
           <div className="iphone-bar" aria-hidden="true"><span>{time}</span>{STATUS_ICONS}</div>
           <div className="iphone-island" aria-hidden="true" />
-          <iframe src={src} title={title} onLoad={(e) => e.currentTarget.contentDocument?.documentElement.style.setProperty("--safe-bottom", "34px")} />
+          {children}
           <div className="iphone-home" aria-hidden="true" />
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A real page of this app in the drawn iPhone. The page gets the phone's bottom safe area as --safe-bottom,
+ * like env(safe-area-inset-bottom) on the real device, so its tab bar clears the home indicator.
+ */
+export function Phone({ src, title, hidden }: { src: string; title: string; hidden?: boolean }) {
+  return (
+    <PhoneFrame hidden={hidden}>
+      <iframe src={src} title={title} onLoad={(e) => e.currentTarget.contentDocument?.documentElement.style.setProperty("--safe-bottom", "34px")} />
+    </PhoneFrame>
   );
 }
 

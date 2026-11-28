@@ -3,7 +3,8 @@
 // (docs/pitch-prep.md); a number without a source does not go on a slide. The speaking plan is docs/pitch.md.
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Status } from "../../ui/ui";
+import { Gauge, Icon, Live, Mark, PhaseBar, Status, StatusField } from "../../ui/ui";
+import { PhoneFrame } from "../stage/parts";
 
 export interface SlideDef {
   id: string;
@@ -102,6 +103,13 @@ const FIELDS: [number, number, string, string, string?][] = [
   [66, 64, "подпис", "Ed25519 върху байтове 0–65", "подпис на устройството"],
 ];
 
+/** The board's three teams at WBGT 30,9 °C: name, minutes of work and of rest in each hour, the field. */
+const REGIMES: [string, string, number, number, string][] = [
+  ["Екип А", "лека работа", 55, 5, "tone-bg-red"],
+  ["Екип Б", "тежка работа", 10, 50, "tone-bg-red"],
+  ["Нови", "несвикнали", 0, 60, "pt-mteam-stop"],
+];
+
 /** What the system is built with, by where the code runs. Every name is in the repository. */
 const STACK: { name: string; where: string; items: [string, string][] }[] = [
   { name: "Устройства", where: "фърмуер", items: [["ESP32", "WROOM-32 за станцията, S3 за значката"], ["C++ · PlatformIO · FreeRTOS", "един код, два профила"], ["Monocypher", "Ed25519 в чипа; ключът стои в NVS"], ["Микрофон · АЦП 48 kHz", "A-тегло и ниво, смятани в уреда"], ["DS18B20 ×2 · DHT22", "глобус, мокър термометър, въздух"]] },
@@ -116,7 +124,7 @@ export const SLIDES: SlideDef[] = [
     tone: "ink",
     sec: "LiberHack Ed. 2",
     title: "Vouch",
-    secs: 8,
+    secs: 7,
     cue: "Ключодържателите са раздадени преди началото. Топката и значката са на масата.",
     say: ["Добър ден. Ние сме Vouch: доказателство за шума и жегата, в които работиш. Ключодържателят пред вас води към живата платформа. Сканирайте го."],
     // The cover says what the product is before anyone speaks. The three sentences of the slogan are the
@@ -248,38 +256,111 @@ export const SLIDES: SlideDef[] = [
   {
     id: "two",
     sec: "Решението",
-    title: "Една станция. Една значка. Две ползи.",
-    secs: 18,
+    title: "Днес пази. След 20 години доказва.",
+    secs: 27,
     say: [
-      "Vouch прави две неща. Днес, по време на смяната: станцията мери истинската жега и таблото казва кой екип да почива, а значката показва на работника шума, който поема.",
-      "И за след двайсет години: всеки ден става подписан запис, който е в неговия телефон и който лекар може да провери сам.",
+      "Vouch прави две неща. Днес таблото казва на всеки екип колко да работи и колко да почива: петдесет и пет на пет значи петдесет и пет минути работа и пет почивка във всеки час, по границите на NIOSH. Колкото по-тежка е работата, толкова повече почивка. А значката показва на работника шума, който поема.",
+      "След двайсет години всеки ден е подписан запис в телефона му и лекарят го проверява сам.",
     ],
-    src: "Режимите са от живото табло при WBGT 30,9 °C: минути работа / минути почивка на час. Границите са по NIOSH / ACGIH, не са българска норма. Не е медицински съвет.",
+    src: "Режимите са от живото табло при WBGT 30,9 °C, по границите на NIOSH / ACGIH за натоварването: те не са българска норма. Двата телефона показват един и същ ден. Не е медицински съвет.",
     body: () => (
       <>
-        <h1 className="pt-title an">Една станция. Една значка. Две ползи.</h1>
-        <div className="pt-split">
-          <div className="pt-half an" style={i(1)}>
-            <span className="pt-label">Днес · на смяната</span>
-            <h2>Кой екип да почива</h2>
-            <div className="pt-brow tone-bg-red an-x" style={i(3)}><span>Екип А · лека работа</span><b>55 / 5</b></div>
-            <div className="pt-brow tone-bg-red an-x" style={i(4)}><span>Екип Б · тежка работа</span><b>10 / 50</b></div>
-            <div className="pt-brow tone-bg-black an-x" style={i(5)}><span>Нови · несвикнали</span><b>СТОП</b></div>
-            <p>И дозата шум, на живо в телефона на работника.</p>
-          </div>
-          <div className="pt-half pt-dark an" style={i(2)}>
-            <span className="pt-label">След 20 години</span>
-            <h2>Запис, който лекарят проверява сам</h2>
-            <div className="pt-verdict">
-              <div className="pt-verdict-top"><b>28.11.2026 г.</b><span className="an-pop" style={i(9)}><Status tone="green">ПОТВЪРДЕН</Status></span></div>
-              <dl>
-                <div><dt>Доза шум</dt><dd>293 %</dd></div>
-                <div><dt>Най-висок WBGT</dt><dd>31,0 °C</dd></div>
-              </dl>
-              <span className="seal an-stamp" style={i(12)}>Печат ✓ B-Trust</span>
+        <h1 className="pt-title an">Днес пази. След 20 години доказва.</h1>
+        <div className="pt-two">
+          <section className="pt-today">
+            <span className="pt-label an" style={i(1)}>Днес · на смяната</span>
+            <div className="pt-scene">
+              <div className="pt-mboard an" style={i(2)}>
+                <p className="pt-mboard-h"><span>Табло · жега WBGT</span><b>30,9<small> °C</small></b></p>
+                {REGIMES.map(([team, load, work, rest, cls], n) => (
+                  <div key={team} className={`pt-mteam ${cls} an-x`} style={i(4 + n)}>
+                    <div className="pt-mteam-top"><span>{team}<small>{load}</small></span><b>{work === 0 ? "■ СТОП" : `${work} / ${rest}`}</b></div>
+                    <span className="pt-hour" aria-hidden="true"><i style={{ width: `${(work / 60) * 100}%` }} /></span>
+                  </div>
+                ))}
+                <p className="pt-mlegend an" style={i(8)}>
+                  <span className="pt-mlegend-def"><b>55 / 5</b> = 55 мин работа, 5 мин почивка във всеки час</span>
+                  <span><i className="pt-key-w" /> работа <i className="pt-key-r" /> почивка</span>
+                </p>
+                <p className="pt-mwhy an" style={i(9)}>По-тежка работа или по-силна жега: повече почивка (NIOSH).</p>
+              </div>
+              <div className="pt-iphone an" style={i(7)}>
+                <PhoneFrame>
+                  <div className="pt-iscreen page-wallet">
+                    <header className="top"><h1><Mark />Днес</h1></header>
+                    <p className="shiftbar"><Live /> <strong>Смяната тече</strong> <span>от 7:00 · BURGAS01</span></p>
+                    <section className="card card-dose">
+                      <h2 className="card-title">Шум</h2>
+                      <div className="dose-value"><Count to={293} delay={1300} ms={1300} />&nbsp;%</div>
+                      <Gauge value={293} tone="red" label="Доза 293 процента" mark="100 %" />
+                      <StatusField tone="red" title="Над граничната стойност (87 dB)" />
+                    </section>
+                    <section className="card">
+                      <h2 className="card-title">Жега</h2>
+                      <div className="heat-wbgt">30,9 °C<span className="heat-unit"> WBGT</span></div>
+                      <StatusField tone="red" title="РАБОТА И ПОЧИВКА" aside="10 / 50">
+                        <p className="field-text">10 мин работа / 50 мин почивка на час</p>
+                        <p className="field-phase"><strong>ПОЧИВКА СЕГА — още 12 мин</strong><PhaseBar part={0.76} /></p>
+                      </StatusField>
+                    </section>
+                    <nav className="tabs" aria-hidden="true">
+                      {([["today", "Днес"], ["history", "История"], ["share", "Сподели"], ["settings", "Настройки"]] as const).map(([icon, label], n) => (
+                        <span key={icon} className={n === 0 ? "tab tab-on" : "tab"}><Icon name={icon} /><span>{label}</span></span>
+                      ))}
+                    </nav>
+                  </div>
+                </PhoneFrame>
+              </div>
             </div>
-            <p>Подписан от уреда. В телефона на работника. Без фирмата и без нас.</p>
-          </div>
+            <div className="pt-who">
+              <p className="an" style={i(10)}><b>Бригадирът:</b> кой екип почива</p>
+              <p className="an" style={i(11)}><b>Работникът:</b> колко шум е поел</p>
+            </div>
+          </section>
+
+          <section className="pt-years" aria-label="Двайсет години: всеки ден е подписан запис с печат">
+            <span className="pt-label an" style={i(12)}>20 години</span>
+            <div className="pt-days" aria-hidden="true">
+              {Array.from({ length: 40 }, (_, n) => <i key={n} className="an-pop" style={i(12 + n * 0.22)}>✓</i>)}
+            </div>
+            <div className="pt-track an-x" style={i(13)} aria-hidden="true" />
+            <p className="pt-gone an" style={i(17)}>✕ Фирмата фалира. Записите остават.</p>
+            <p className="pt-years-note an" style={i(18)}>Всеки ден: подписан, с печат, в телефона на работника.</p>
+          </section>
+
+          <section className="pt-later">
+            <span className="pt-label an" style={i(19)}>2046 · при лекаря</span>
+            <div className="pt-scene">
+              <div className="pt-iphone an" style={i(19)}>
+                <PhoneFrame>
+                  <div className="pt-iscreen">
+                    <header className="top"><h1><Mark />Проверка на история</h1></header>
+                    <section className="card day day-green">
+                      <header className="day-head">
+                        <div>
+                          <h2 className="card-title">28.11.2026 г.</h2>
+                          <p className="muted">7:00 – 15:00</p>
+                        </div>
+                        <span className="an-pop" style={i(21)}><Status tone="green" big>ПОТВЪРДЕН</Status></span>
+                      </header>
+                      <p className="holder-line">Носител: ИВАН ПЕТРОВ, удостоверен от синдиката</p>
+                      <p className="stamp">Печат: 28.11.2026 г., 15:02, B-Trust</p>
+                      <dl className="facts">
+                        <div><dt>Доза шум</dt><dd>293 %</dd></div>
+                        <div><dt>LEX,8h</dt><dd>89,7 dB(A)</dd></div>
+                        <div><dt>Най-висок WBGT</dt><dd>31,0 °C</dd></div>
+                        <div><dt>В режим СТОП</dt><dd>0 мин</dd></div>
+                      </dl>
+                      <span className="seal an-stamp" style={i(24)}>Печат ✓ B-Trust</span>
+                    </section>
+                  </div>
+                </PhoneFrame>
+              </div>
+            </div>
+            <div className="pt-who">
+              <p className="an" style={i(22)}><b>Лекарят:</b> проверява сам</p>
+            </div>
+          </section>
         </div>
       </>
     ),
@@ -433,8 +514,8 @@ export const SLIDES: SlideDef[] = [
     id: "measure",
     sec: "Стандартите · измерването",
     title: "Мерим по стандартите, не по усещане.",
-    secs: 17,
-    say: ["Нищо тук не е измислено от нас. Жегата мерим по WBGT, индекса от ISO 7243, с тежест 0,7 за мокрия термометър, защото тялото се охлажда с пот. Режимът работа и почивка е по границите на NIOSH. Дозата шум е по европейската директива: 85 децибела за осем часа, и всеки три децибела нагоре я удвояват."],
+    secs: 12,
+    say: ["Жегата мерим по WBGT, индекса от ISO 7243, с тежест 0,7 за мокрия термометър, защото тялото се охлажда с пот. Дозата шум е по европейската директива: 85 децибела за осем часа, и всеки три децибела нагоре я удвояват."],
     src: "WBGT на открито: 0,7·Tnwb + 0,2·Tg + 0,1·Ta. За несвикнали с жегата: L = 59,9 − 14,1·log₁₀M. Стойности за действие 80 и 85 dB(A), гранична 87 dB(A). Подписват се суровите стойности, не резултатът.",
     body: () => (
       <>
@@ -466,8 +547,8 @@ export const SLIDES: SlideDef[] = [
     id: "now",
     sec: "Защо сега · кой плаща",
     title: "Правилата идват. Мярката им е WBGT.",
-    secs: 10,
-    say: ["Защо сега: европейските профсъюзи искат директива с прагове точно по WBGT, а Унгария и Италия вече имат правила. Работникът не плаща нищо. Плащат обектът за станцията и синдикатът за своите членове."],
+    secs: 9,
+    say: ["Защо сега: профсъюзите в ЕС искат прагове точно по WBGT, а Унгария и Италия вече имат правила. Работникът не плаща: плащат обектът и синдикатът."],
     src: "Резолюция на ETUC, март 2025 г.: искане, не приет закон. Унгария и Италия: Euronews и Reuters, 2025 г. Цените са наши предположения за проверка, не пазарни данни.",
     body: () => (
       <>
@@ -493,7 +574,7 @@ export const SLIDES: SlideDef[] = [
     tone: "ink",
     sec: "Vouch",
     title: "Обектът е публичен. Тялото е твое. Доказателството оцелява.",
-    secs: 10,
+    secs: 8,
     say: ["Доказваме експозицията, не диагнозата. Нея поставя лекарят. Обектът е публичен. Тялото е твое. Доказателството оцелява. Благодарим."],
     src: "Не е медицински съвет. Измерването не е сертифицирано: микрофонът не е шумомер клас 1 или 2.",
     body: () => (
