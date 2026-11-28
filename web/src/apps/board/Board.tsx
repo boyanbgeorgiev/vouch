@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, type SiteInfoDto, type SiteStatusDto, type TeamStatusDto } from "../../api";
 import { useI18n } from "../../i18n";
-import { onTourBeat } from "../../tour/mode";
+import { onTour } from "../../tour/mode";
 import { Banner, heatTone, LangSwitch, Live, Mark, PhaseBar, Status, useTween } from "../../ui/ui";
 
 const WORKLOAD_ICON: Record<string, string> = { rest: "○", light: "◔", moderate: "◑", heavy: "◕", very_heavy: "●" };
@@ -32,7 +32,7 @@ export default function Board() {
     pull();
     const a = setInterval(pull, 2000);
     const c = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
-    const off = onTourBeat(pull); // D-14: the pitch's walk-through moved on, show it now and not in 2 s
+    const off = onTour(pull); // D-14: the walk-through's readings changed: show them now, not in 2 s
     return () => {
       alive = false;
       off();

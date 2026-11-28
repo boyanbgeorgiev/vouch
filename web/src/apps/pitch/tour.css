@@ -7,13 +7,35 @@
 .tour-n { font-family: var(--font-mono); font-size: 1.6em; color: var(--ember); }
 .tour-n span { color: var(--soft); }
 .tour-line { margin-top: 2em; }
-.tour-say { font-family: var(--font-display); font-size: 3.9em; font-weight: 740; line-height: 1.08; letter-spacing: -0.018em; word-spacing: 0.04em; margin-top: 0.35em; text-wrap: balance; }
+.tour-say { font-family: var(--font-display); font-size: 3.4em; font-weight: 740; line-height: 1.08; letter-spacing: -0.018em; word-spacing: 0.04em; margin-top: 0.35em; text-wrap: balance; }
 .tour-steps { margin-top: auto; display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5em; }
 .tour-steps li { height: 0.4em; border-radius: 0.2em; background: color-mix(in srgb, var(--fg) 22%, transparent); transition: background-color 300ms var(--ease); }
 .tour-steps li.tour-done { background: var(--fg); }
 .tour-steps li.tour-on { background: var(--ember); }
 .tour-note { margin-top: 1.4em; }
-.tour-note .pt-specimen { color: var(--ink); }
+
+/* the control panel: the simulated badge and station. The pressed level is filled; what cannot change now is faint */
+.tour-panel { margin-top: auto; display: grid; gap: 0.65em; padding: 0.95em 1.05em 0.85em; border: max(1.5px, 0.08em) solid color-mix(in srgb, var(--fg) 35%, transparent); border-radius: 0.5em; }
+.tour-panel + .tour-steps { margin-top: 1.3em; }
+.tour-panel-h { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
+.tour-clock { display: inline-flex; align-items: center; gap: 0.5em; font-family: var(--font-mono); font-size: 0.9em; color: var(--soft); white-space: nowrap; }
+.tour-live { width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--ember); animation: pt-pulse 1500ms ease-in-out infinite; }
+.tour-row { display: flex; gap: 0.4em; align-items: stretch; }
+.tour-row-k { flex: none; width: 5.4em; align-self: center; font-size: 0.85em; font-weight: 650; text-transform: uppercase; letter-spacing: var(--track-label); color: var(--soft); }
+.tour-btn { all: unset; box-sizing: border-box; position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.1em; padding: 0.5em 0.2em 0.4em; border: max(1.5px, 0.08em) solid color-mix(in srgb, var(--fg) 35%, transparent); border-radius: 0.3em; text-align: center; cursor: pointer; transition: background-color 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease); }
+.tour-btn b { font-family: var(--font-display); font-size: 1.2em; font-weight: 720; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tour-btn small { font-size: 0.75em; color: var(--soft); white-space: nowrap; }
+.tour-btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tour-btn[aria-pressed="true"] small { color: color-mix(in srgb, var(--bg) 65%, transparent); }
+.tour-btn:hover:not(:disabled) { border-color: var(--fg); }
+.tour-btn:focus-visible { outline: max(2px, 0.12em) solid var(--ember); outline-offset: 0.15em; }
+.tour-btn:disabled { opacity: 0.3; cursor: default; }
+.tour-keys { display: flex; flex-wrap: wrap; gap: 0.3em 1.2em; font-size: 0.85em; color: var(--soft); }
+.tour-keys kbd { font-family: var(--font-mono); color: var(--fg); border: max(1px, 0.06em) solid color-mix(in srgb, var(--fg) 45%, transparent); border-radius: 0.2em; padding: 0 0.35em; margin-right: 0.2em; }
+.tour-keys button { all: unset; cursor: pointer; }
+.tour-keys button:hover { color: var(--fg); }
+.tour-keys button:focus-visible { outline: max(2px, 0.12em) solid var(--ember); outline-offset: 0.15em; }
+.tour-note .pt-specimen { color: var(--ink); white-space: nowrap; font-size: 1em; }
 
 /* both devices are always loaded; the one not in use waits, faded, under the other */
 .tour-stage { position: relative; min-height: 0; }

@@ -56,8 +56,10 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   FreeTSA and DigiCert as fallback. It is a paid service: off unless PSP_TSA_BTRUST=1, capped per day, and NEVER
   called from tests, e2e or local rehearsals (they verify a saved token).
   D-14: slide 7 of the deck is a walk-through of the real pages (wallet in a phone, board and /v in a laptop) over
-  a prepared shift: any page with ?tour=<beat> reads web/src/tour/data.ts instead of IndexedDB and /v1 (tour/net.ts
-  answers in the browser). Nothing there is signed or verified, and the slide and the pages say so.
+  a simulated shift: the deck's control panel sets the badge's noise and the station's heat, the shift runs at
+  1 s = 5 min, and the deck posts the whole state to every page with ?tour=<beat>, which reads web/src/tour/data.ts
+  instead of IndexedDB and /v1 (tour/net.ts answers in the browser). Nothing there is signed or verified, and the
+  slide and the pages say so.
   D-10: the product is called Vouch. The UI never says "паспорт": the worker's record is "история" / "history".
 - `docs/setup.md`: the installed toolchain (Python 3.12 venv at `.venv`, PlatformIO in `~/.platformio`,
   npm cache), the proposed version locks, the applied Apache proxy and the TLS root for the firmware.

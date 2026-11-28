@@ -10,7 +10,7 @@ import { ROOT_KEY_ID_HEX, ROOT_PUB_HEX } from "../../core/root_pub";
 import { openShare, parseShareFragment } from "../../core/share";
 import { useI18n } from "../../i18n";
 import { HOLDER, tourBundle } from "../../tour/data";
-import { TOUR } from "../../tour/mode";
+import { onTour, TOUR, tourState } from "../../tour/mode";
 import { Banner, Card, Disclaimer, LangSwitch, Mark, Status } from "../../ui/ui";
 import { verifyInWorker } from "./client";
 import { DayCard } from "./DayCard";
@@ -67,9 +67,17 @@ export default function Verify() {
   useEffect(() => {
     let alive = true;
     if (TOUR) {
-      setResult(tourBundle(Math.floor(Date.now() / 1000)));
+      // the days change only when the shift ends or the deck moves on
+      let seen = "";
+      const show = () => {
+        const s = tourState();
+        const key = `${s.beat}:${s.endedAt}`;
+        if (key !== seen) setResult(tourBundle(s));
+        seen = key;
+      };
+      show();
       setBusy(false);
-      return;
+      return onTour(show);
     }
     (async () => {
       const link = readLink();
