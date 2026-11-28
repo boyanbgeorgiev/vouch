@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // /wallet — the worker's passport (SPEC §9.4). First run and pairing, then four tabs.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n";
 import { Banner, Card, Disclaimer, Icon, LangSwitch, Live, Logo, Mark } from "../../ui/ui";
 import { Intro } from "./Intro";
@@ -10,7 +10,10 @@ import { Scanner } from "./Scanner";
 import { Settings } from "./Settings";
 import { Share } from "./Share";
 import { Today } from "./Today";
+import type { ShareRow } from "./store";
 import { useWallet, WalletProvider } from "./useWallet";
+import { TOUR } from "../../tour/mode";
+import { TourWallet } from "../../tour/TourWallet";
 
 type Tab = "today" | "passport" | "share" | "settings";
 const TABS: { id: Tab; icon: "today" | "history" | "share" | "settings" }[] = [
@@ -22,6 +25,8 @@ const TABS: { id: Tab; icon: "today" | "history" | "share" | "settings" }[] = [
 
 export default function Wallet() {
   const { t } = useI18n();
+  // D-14: the pitch's walk-through shows these screens over a prepared shift, with the tab it calls for
+  if (TOUR) return <TourWallet>{(tab, qr) => <Shell tab={tab} qr={qr} />}</TourWallet>;
   return (
     <WalletProvider fallback={<p className="page" role="status">{t("common.loading")}</p>} failed={<div className="page"><Banner tone="error">{t("wallet.error.storage")}</Banner></div>}>
       <Shell />
@@ -29,10 +34,13 @@ export default function Wallet() {
   );
 }
 
-function Shell() {
+function Shell({ tab: shown, qr }: { tab?: Tab; qr?: ShareRow | null }) {
   const { t } = useI18n();
   const { today, online } = useWallet();
-  const [tab, setTab] = useState<Tab>("today");
+  const [tab, setTab] = useState<Tab>(shown ?? "today");
+  useEffect(() => {
+    if (shown) setTab(shown);
+  }, [shown]);
   if (!today.paired) return <Onboarding />;
   return (
     <div className="page page-wallet">
@@ -46,7 +54,7 @@ function Shell() {
         <div key={tab} className="tab-view">
           {tab === "today" ? <Today /> : null}
           {tab === "passport" ? <Passport /> : null}
-          {tab === "share" ? <Share /> : null}
+          {tab === "share" ? <Share show={qr ?? null} /> : null}
           {tab === "settings" ? <Settings /> : null}
         </div>
         <Disclaimer />

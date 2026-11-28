@@ -320,6 +320,7 @@
   "onb.who.doctor": "The doctor",
   "onb.who.doctor.sees": "the days you choose",
   "onb.need": "You will need the sticker with the QR code from the badge.",
+  "tour.mark": "Prepared data from the Vouch presentation, not a real worker's. The live platform is on the front page.",
   "today.nosound": "THE BADGE SENDS, BUT NO SOUND",
   "today.nosound.uncal": "The badge is not calibrated, so it does not measure the noise level. No dose is counted.",
   "today.nosound.mic": "Records arrive, but without a noise level: check the badge's microphone. No dose is counted.",

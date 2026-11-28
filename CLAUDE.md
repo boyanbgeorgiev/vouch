@@ -34,7 +34,7 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
 - `docs/plan.md`: the original "План" tab. It is older than the spec, and the spec wins (SPEC §4.9 lists what changed).
 - `docs/spec-addendum-holder.md`: SPEC v1.1, the badge holder (D-09 attestation signed by the root, `holders` in D-04,
   K-06 step j, codes E-14, W-14..W-16, I-03). The share never carries the name: the doctor types it on /v.
-- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-13 and every contract change after H+3.
+- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-14 and every contract change after H+3.
   D-00: we build Vouch (then called Pasport) with Black Ball as its first module. D-01: the app is served at https://passport.stampr.eu
   from this host; devices use HTTPS over the hotspot's mobile data, not LAN HTTP (deviates from SPEC §2.3 and §7.6;
   formats unchanged). D-03: the boards are on USB at the laptop in the venue. Upload, on-board tests and the serial
@@ -55,6 +55,9 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   D-13: qualified timestamps from B-Trust first (server/pasport_server/btrust.py, PHP twin in tools/btrust),
   FreeTSA and DigiCert as fallback. It is a paid service: off unless PSP_TSA_BTRUST=1, capped per day, and NEVER
   called from tests, e2e or local rehearsals (they verify a saved token).
+  D-14: slide 7 of the deck is a walk-through of the real pages (wallet in a phone, board and /v in a laptop) over
+  a prepared shift: any page with ?tour=<beat> reads web/src/tour/data.ts instead of IndexedDB and /v1 (tour/net.ts
+  answers in the browser). Nothing there is signed or verified, and the slide and the pages say so.
   D-10: the product is called Vouch. The UI never says "паспорт": the worker's record is "история" / "history".
 - `docs/setup.md`: the installed toolchain (Python 3.12 venv at `.venv`, PlatformIO in `~/.platformio`,
   npm cache), the proposed version locks, the applied Apache proxy and the TLS root for the firmware.

@@ -9,7 +9,8 @@ import { createShare, stopShare, type Streams } from "./logic";
 import type { ShareRow } from "./store";
 import { useWallet } from "./useWallet";
 
-export function Share() {
+/** `show`: a share whose QR code is open from the start (the pitch's walk-through, D-14) */
+export function Share({ show = null }: { show?: ShareRow | null }) {
   const { t, date, time, dateTime } = useI18n();
   const { days, shares, run } = useWallet();
   const ready = days.filter((d) => d.status !== "closing" && d.leaf_count > 0);
@@ -19,7 +20,7 @@ export function Share() {
   const [maxViews, setMaxViews] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [showing, setShowing] = useState<ShareRow | null>(null);
+  const [showing, setShowing] = useState<ShareRow | null>(show);
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const create = async () => {

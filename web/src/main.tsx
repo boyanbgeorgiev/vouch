@@ -4,6 +4,7 @@ import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { I18nProvider, useI18n } from "./i18n";
+import { TOUR } from "./tour/mode";
 import { Disclaimer, LangSwitch, Logo } from "./ui/ui";
 import "./tokens.css";
 import "./styles.css";
@@ -60,10 +61,21 @@ function Loading() {
   return <p className="page" role="status">{t("common.loading")}</p>;
 }
 
-createRoot(document.getElementById("root")!).render(
+/** D-14: a page of the walk-through opened on its own, as from the QR code on slide 7, says what it is. */
+function TourMark() {
+  const { t } = useI18n();
+  if (!TOUR || window.top !== window) return null;
+  return <p className="tour-mark" role="note">{t("tour.mark")}</p>;
+}
+
+// the walk-through answers the app's calls to /v1 itself, so it is set up before the first page asks
+const ready = TOUR ? import("./tour/net").then((m) => m.installTourFetch()) : Promise.resolve();
+
+void ready.then(() => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider>
       <BrowserRouter>
+        <TourMark />
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/wallet/*" element={<Wallet />} />
@@ -78,4 +90,4 @@ createRoot(document.getElementById("root")!).render(
       </BrowserRouter>
     </I18nProvider>
   </StrictMode>,
-);
+));

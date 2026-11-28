@@ -131,3 +131,8 @@ export function WalletProvider({ children, fallback, failed }: { children: React
   if (!deps) return <>{fallback}</>;
   return <Ctx.Provider value={{ deps, today, days, shares, online, lastSync, invalid, demoOffsetC, run, syncNow }}>{children}</Ctx.Provider>;
 }
+
+/** The wallet's screens over a state that is given, not read and synced: the pitch's walk-through (D-14). */
+export function StaticWallet({ value, children }: { value: WalletState; children: ReactNode }) {
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

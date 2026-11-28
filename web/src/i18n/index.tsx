@@ -13,6 +13,9 @@ const DICTS: Record<Lang, Record<string, string>> = { bg: { ...bg, ...stageBg },
 const STORAGE_KEY = "pasport.lang";
 
 export function detectLang(): Lang {
+  // ?lang= wins and is not stored: the deck's walk-through (D-14) opens the pages in the deck's language
+  const asked = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("lang");
+  if (asked === "bg" || asked === "en") return asked;
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === "bg" || stored === "en") return stored;

@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Slide 7 (D-14): one sentence on the left, the real page in its device on the right. Sizes in em of .pitch. */
+
+.tour { flex: 1; min-height: 0; display: grid; grid-template-columns: 30em minmax(0, 1fr); gap: 3em; }
+
+.tour-text { display: flex; flex-direction: column; min-height: 0; padding: 1em 0 0.4em; }
+.tour-n { font-family: var(--font-mono); font-size: 1.6em; color: var(--ember); }
+.tour-n span { color: var(--soft); }
+.tour-line { margin-top: 2em; }
+.tour-say { font-family: var(--font-display); font-size: 3.9em; font-weight: 740; line-height: 1.08; letter-spacing: -0.018em; word-spacing: 0.04em; margin-top: 0.35em; text-wrap: balance; }
+.tour-steps { margin-top: auto; display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5em; }
+.tour-steps li { height: 0.4em; border-radius: 0.2em; background: color-mix(in srgb, var(--fg) 22%, transparent); transition: background-color 300ms var(--ease); }
+.tour-steps li.tour-done { background: var(--fg); }
+.tour-steps li.tour-on { background: var(--ember); }
+.tour-note { margin-top: 1.4em; }
+.tour-note .pt-specimen { color: var(--ink); }
+
+/* both devices are always loaded; the one not in use waits, faded, under the other */
+.tour-stage { position: relative; min-height: 0; }
+.tour-dev { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transition: opacity 520ms var(--ease), transform 520ms var(--ease); }
+.tour-dev[data-off] { opacity: 0; transform: translateY(2em) scale(0.96); pointer-events: none; }
+.tour iframe { pointer-events: none; }
+.tour-phone .iphone { flex: none; width: 20em; }
+.tour-laptop .laptop { flex: none; width: 100%; }
+
+/* the laptop: a 1440 × 900 screen in a dark lid, on a light base */
+.laptop { position: relative; aspect-ratio: 1680 / 1010; }
+.laptop-body { position: absolute; left: 0; top: 0; width: 1680px; height: 1010px; transform-origin: 0 0; }
+.laptop-lid { position: absolute; left: 80px; top: 0; width: 1520px; height: 980px; box-sizing: border-box; background: var(--device-glass-edge); border: 3px solid var(--device-band); border-radius: 36px 36px 10px 10px; }
+.laptop-cam { position: absolute; left: 50%; top: 15px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #2a2c31; }
+.laptop-screen { position: absolute; left: 37px; top: 37px; width: 1440px; height: 900px; overflow: hidden; border-radius: 4px; background: var(--paper); }
+.laptop-screen iframe { position: absolute; inset: 0; width: 1440px; height: 900px; border: 0; display: block; transition: opacity 360ms var(--ease); }
+.laptop-screen iframe[data-off] { opacity: 0; visibility: hidden; }
+.laptop-base { position: absolute; left: 0; top: 974px; width: 1680px; height: 34px; background: linear-gradient(var(--device-band), var(--device-band-edge)); border-radius: 4px 4px 30px 30px / 4px 4px 16px 16px; }
+.laptop-base i { position: absolute; left: 50%; top: 0; width: 250px; height: 12px; margin-left: -125px; border-radius: 0 0 12px 12px; background: var(--device-band-edge); }

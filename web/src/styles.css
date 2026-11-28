@@ -125,6 +125,8 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 /* demo is a "specimen" marking: hatched paper, never a colour of its own */
 .banner-demo, .stage-demo { background: repeating-linear-gradient(135deg, var(--shade) 0 6px, var(--paper) 6px 12px); color: var(--ink); border: 1.5px solid var(--ink); font-size: var(--text-small); letter-spacing: 0.04em; }
 .page .banner-demo { padding: 0.2rem var(--s-3); font-size: var(--text-label); font-weight: 700; letter-spacing: var(--track-label); }
+/* D-14: a walk-through page opened on its own (the QR code of slide 7) */
+.tour-mark { position: sticky; top: 0; z-index: 30; margin: 0; padding: var(--s-2) var(--s-3); background: repeating-linear-gradient(135deg, var(--shade) 0 6px, var(--paper) 6px 12px); color: var(--ink); border-bottom: 1.5px solid var(--ink); font-size: var(--text-small); font-weight: 650; text-align: center; }
 .banner-warn { background: var(--caution-wash); color: var(--caution-ink); border-color: var(--warn); }
 .banner-info { background: var(--shade); color: var(--ink); }
 .banner-error { background: var(--danger-wash); color: var(--danger-ink); border-color: var(--danger); }

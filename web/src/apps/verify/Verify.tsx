@@ -9,6 +9,8 @@ import { applyHolders, normalizeName } from "../../core/holder";
 import { ROOT_KEY_ID_HEX, ROOT_PUB_HEX } from "../../core/root_pub";
 import { openShare, parseShareFragment } from "../../core/share";
 import { useI18n } from "../../i18n";
+import { HOLDER, tourBundle } from "../../tour/data";
+import { TOUR } from "../../tour/mode";
 import { Banner, Card, Disclaimer, LangSwitch, Mark, Status } from "../../ui/ui";
 import { verifyInWorker } from "./client";
 import { DayCard } from "./DayCard";
@@ -48,8 +50,9 @@ export default function Verify() {
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(true);
   // the names the doctor typed from the identity card; they never leave this page (SPEC v1.1 §5)
-  const [holderName, setHolderName] = useState<string | null>(null);
-  const shown = useMemo(() => (result ? applyHolders(result, ROOT, holderName) : null), [result, holderName]);
+  // D-14: the pitch's walk-through shows the check already done, with the holder's name typed in
+  const [holderName, setHolderName] = useState<string | null>(TOUR ? HOLDER.name : null);
+  const shown = useMemo(() => (result ? (TOUR ? result : applyHolders(result, ROOT, holderName)) : null), [result, holderName]);
 
   // A second link opened in the same tab only changes the fragment, so nothing would load it and the page
   // would keep showing the first worker's days. Reloading reads the new link like a fresh visit.
@@ -63,6 +66,11 @@ export default function Verify() {
 
   useEffect(() => {
     let alive = true;
+    if (TOUR) {
+      setResult(tourBundle(Math.floor(Date.now() / 1000)));
+      setBusy(false);
+      return;
+    }
     (async () => {
       const link = readLink();
       if (!link) return setProblem("no_link");
