@@ -197,6 +197,45 @@ label.pick .muted { white-space: nowrap; }
 .front-h { margin-top: var(--s-5); font-family: var(--font-body); font-size: var(--text-label); font-weight: 650; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--ink-soft); }
 .holder .banner { margin-top: 0; }
 
+/* ---- the wallet's first screen: drawn steps instead of paragraphs (Intro.tsx) ---- */
+.art { position: relative; display: inline-grid; place-items: center; flex: none; width: 3rem; height: 3rem; color: var(--ink); }
+.art svg { width: 100%; height: 100%; }
+.art .live { position: absolute; right: 0.1rem; top: 0.15rem; width: 0.6rem; height: 0.6rem; box-shadow: 0 0 0 3px var(--paper); }
+.intro-path { margin: var(--s-5) 0 var(--s-4); padding: var(--s-4); border: var(--line-ink) solid var(--ink); border-radius: var(--r-sheet); background: var(--sheet); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s-2); }
+.intro-node { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; }
+.intro-node figcaption { font-size: var(--text-small); line-height: 1.25; max-width: 7rem; }
+.intro-node .art { width: 3.25rem; height: 3.25rem; }
+.intro-legs { display: grid; gap: 2.2rem; align-self: stretch; align-content: center; }
+.intro-leg { position: relative; display: grid; place-items: center; height: 1.6rem; }
+.intro-leg i { position: absolute; left: 0; right: 0.1rem; top: 50%; border-top: 2px solid var(--ink); }
+.intro-leg i::after { content: ""; position: absolute; right: -0.1rem; top: -6px; border: 5px solid transparent; border-left: 9px solid var(--ink); border-right: 0; }
+.intro-leg b { position: relative; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 0.85rem; line-height: 1; }
+.intro-leg-no i { border-top: 2px dashed var(--rule-strong); }
+.intro-leg-no i::after { border-left-color: var(--rule-strong); }
+.intro-leg-no b { background: var(--sheet); color: var(--ink-soft); border: 1.5px solid var(--rule-strong); }
+.intro-ends { display: grid; gap: var(--s-3); }
+.intro-node-no { color: var(--ink-soft); }
+.intro-node-no .art { color: var(--rule-strong); }
+.intro-node-no figcaption { text-decoration: line-through; }
+.intro-steps { list-style: none; margin: 0; padding: 0; }
+.intro-step { display: grid; grid-template-columns: auto auto 1fr; gap: var(--s-3); align-items: start; padding: var(--s-4) 0; border-top: var(--line) solid var(--ink); }
+.intro-step + .intro-step { border-top-color: var(--rule); }
+.intro-n { font-family: var(--font-mono); font-size: var(--text-small); font-weight: 700; color: var(--ink-soft); padding-top: 0.2rem; }
+.intro-step h2 { font-size: var(--text-lead); margin: 0.15rem 0 var(--s-1); }
+.intro-step p { margin: 0; color: var(--ink-soft); }
+.intro-now { display: flex; align-items: baseline; justify-content: space-between; gap: 0 var(--s-3); flex-wrap: wrap; margin-top: var(--s-3) !important; padding: var(--s-2) var(--s-3); border: var(--line) solid var(--rule-strong); border-radius: var(--r-control); background: var(--sheet); color: var(--ink) !important; }
+.intro-now-k { font-size: var(--text-small); font-weight: 600; }
+.intro-now-v { font-family: var(--font-display); font-size: 1.6rem; font-weight: 740; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.intro-now-v small { font-family: var(--font-body); font-size: 0.5em; font-weight: 600; color: var(--ink-soft); letter-spacing: 0; }
+.intro-now-off { color: var(--ink-soft) !important; font-size: var(--text-small); }
+.intro-who { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--s-3) 0 0; border-top: var(--line) solid var(--ink); border-bottom: var(--line) solid var(--ink); }
+.intro-who > div { padding: var(--s-3) var(--s-2); }
+.intro-who > div + div { border-left: var(--line) solid var(--rule); }
+.intro-who dt { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); font-size: var(--text-label); font-weight: 650; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--ink-soft); }
+.intro-who dt .art { width: 2rem; height: 2rem; }
+.intro-who dd { margin: var(--s-1) 0 0; font-weight: 650; line-height: 1.3; }
+.intro-need { text-align: center; margin-top: 0; }
+
 /* ---- the check (/v): each day is a verdict in a frame ---- */
 .day { border: var(--line-ink) solid var(--ink); border-radius: var(--r-sheet); background: var(--sheet); padding: var(--s-4); margin-top: var(--s-4); }
 .day .card-title { font-family: var(--font-display); font-size: var(--text-title); font-weight: 700; letter-spacing: var(--track-display); text-transform: none; color: var(--ink); margin: 0; }

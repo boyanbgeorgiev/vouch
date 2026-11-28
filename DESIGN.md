@@ -241,6 +241,9 @@ The status a person must act on is not a tag but a field: the whole block (8 px 
 - On the board: every team is a field, as tall as the screen allows. STOP is Ink and the board is Ink, so there the STOP row is turned over (Paper with Ink type): it must be the loudest row, not the quietest.
 - A field never holds a button and never nests.
 
+### First run (the wallet before pairing)
+Not paragraphs: a drawn path (the badge's numbers go to your phone, a struck-through line to the company), three numbered steps with a drawing each, the site's live WBGT under "Обектът е публичен" (real data, ember dot; when the station is silent it says so), and a three-column "who sees what". Drawings are Ink, one stroke weight on a 48 grid; nothing in them uses a status colour.
+
 ### Gauge
 A reading against a limit is a bar with the limit drawn on it: 22 px high, a 1.5 px Ink border, filled in the status colour of the reading. Up to the limit the scale ends at the limit. Past it the scale grows and the limit mark moves left, so three times the limit looks like three times. The mark carries its label ("100 %") under the bar.
 

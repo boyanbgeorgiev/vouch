@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useI18n } from "../../i18n";
 import { Banner, Card, Disclaimer, Icon, LangSwitch, Live, Logo, Mark } from "../../ui/ui";
+import { Intro } from "./Intro";
 import { pairBadge, parseBadgeSticker } from "./logic";
 import { Passport } from "./Passport";
 import { Scanner } from "./Scanner";
@@ -73,13 +74,7 @@ function Onboarding() {
         <LangSwitch />
       </header>
       <main>
-        <p className="lead">{t("onb.lead")}</p>
-        {(["yours", "public", "choice"] as const).map((k) => (
-          <Card key={k} title={t(`onb.${k}.title`)}>
-            <p>{t(`onb.${k}.text`)}</p>
-          </Card>
-        ))}
-        <button type="button" className="btn btn-primary btn-huge" onClick={() => setPairing(true)}>{t("onb.pair")}</button>
+        <Intro onPair={() => setPairing(true)} />
         <Disclaimer />
       </main>
     </div>
