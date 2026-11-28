@@ -29,6 +29,7 @@ static volatile uint8_t s_test_outputs = 0;
 
 static StationIntervals s_intervals;
 static DustReading s_dust = {0, -1, 0};
+static DustDiagnostics s_dust_diag;
 static SemaphoreHandle_t s_lock;
 
 // ---- local status (A-04 with the NVS defaults, §3.8) -----------------------------------------------------
@@ -145,12 +146,14 @@ static void sensor_task(void *) {
             if (isfinite(ta) && ta >= -40 && ta <= 80) v[2] = ta;
             if (isfinite(rh) && rh >= 0 && rh <= 100) v[3] = rh;
         }
-        int dust_mv = dust_read_mv();
+        DustDiagnostics dust_diag;
+        int dust_mv = dust_read_mv(dust_diag);
         uint32_t dust_time = time_valid() ? now_unix() : 0;
         xSemaphoreTake(s_lock, portMAX_DELAY);
         memcpy(s_now, v, sizeof v);
         s_dust.mv = dust_mv;
         s_dust.time = dust_time;
+        s_dust_diag = dust_diag;
         // Take the timing snapshot while holding the same mutex as packet_task. A late conversion
         // cannot leak into a newer interval, even if packet_task rolled the accumulator first.
         uint32_t now = now_unix(), current_gen = time_generation();
@@ -238,6 +241,18 @@ DustReading station_dust_latest() {
 }
 
 bool device_command(const String &cmd, const String &args) {
+    if (cmd == "DUSTDIAG") {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        DustDiagnostics d = s_dust_diag;
+        int vo_mv = s_dust.mv;
+        xSemaphoreGive(s_lock);
+        serial_reply("OK init=%s code=%d phase_min=%d phase_max=%u attempts=%u late=%u rail=%u range=%u "
+                     "raw=%d adc_mv=%d before=%u after=%u us=%lu vo_mv=%d",
+                     d.init_stage, d.init_error, d.phase_min == UINT32_MAX ? -1 : (int)d.phase_min,
+                     (unsigned)d.phase_max, d.attempts, d.late, d.rail, d.range, d.raw, d.adc_mv,
+                     d.before, d.after, (unsigned long)d.elapsed_us, vo_mv);
+        return true;
+    }
     if (cmd == "DUST") {
         DustReading d = station_dust_latest();
         if (d.mv < 0) serial_reply("ERR dust: no valid optical sample");

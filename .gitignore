@@ -17,3 +17,4 @@ __pycache__/
 
 # host-only web guard for passport.stampr.eu (see CLAUDE.md, docs/decisions.md D-01)
 .htaccess
+.vscode/
