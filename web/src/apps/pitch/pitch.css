@@ -473,3 +473,7 @@ p.pt-from { font-size: 1.3em; margin-top: 0.5em; }
 .pt-izoom .day-head { gap: 6px; }
 .pt-izoom .facts { grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 10px 0 0; }
 .pt-izoom .seal { margin-top: auto; align-self: flex-start; }
+
+/* the closing line is longer than the old slogan: it wraps instead of running under the QR code */
+.pt-end .pt-mega.pt-mega-close { white-space: normal; font-size: 4.6em; max-width: 13.5em; }
+.pt-mega-close span + span { margin-top: 0.15em; }
