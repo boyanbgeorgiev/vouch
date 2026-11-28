@@ -269,5 +269,19 @@
   "front.stage.text": "The whole chain on one screen, with real data. Best on a computer.",
   "front.roles": "Or open your part",
   "front.verify": "Doctor or lawyer",
-  "front.verify.text": "The check opens from the QR code the worker shows you."
+  "front.verify.text": "The check opens from the QR code the worker shows you.",
+  "stage.mode.label": "Devices",
+  "stage.mode.hardware": "Real",
+  "stage.mode.sim": "Demo (SIM)",
+  "stage.party.devices.hw": "the real boards measure and sign",
+  "stage.party.devices.sim": "demo devices on the server",
+  "stage.s1.pick": "Station",
+  "stage.s1.hw.none": "The site has no real station. Provision it with provision.py device and add it to the site; until then use \"Demo (SIM)\".",
+  "stage.s1.hw.honest": "Real devices: the station and the badge are the boards on the table. The numbers come from their sensors and are signed inside them.",
+  "stage.s1.badge.hw.unpaired": "not paired (step 3)",
+  "stage.s1.badge.hw.sending": "sending to the phone · {s} s ago",
+  "stage.s3.hw.how": "In the phone on the right tap \"Pair badge\" and scan the real badge's sticker, or type its number and code. The holder card loads from its picture.",
+  "stage.s4.at": "Station: {station}",
+  "stage.mismatch.sim": "The wallet is paired with a real badge and the stage is in demo mode. Switch to \"Real\" or pair the demo badge.",
+  "stage.mismatch.hw": "The wallet is paired with the demo badge and the stage is on real devices. Pair the real badge or switch to \"Demo (SIM)\"."
 }

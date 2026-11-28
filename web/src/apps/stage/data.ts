@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type DemoStateDto, type SiteInfoDto, type SiteStatusDto } from "../../api";
 import { hexToBytes } from "../../core/bytes";
 import { ROOT_PUB_HEX } from "../../core/root_pub";
+import { parseCert } from "../../core/cert";
+import { simKind } from "../verify/labels";
 import { idbStore } from "../wallet/idbStore";
 import { type Deps, type HolderRow, holders, todayModel, type TodayModel } from "../wallet/logic";
 import type { DayRow, PacketRow, Pairing, ShareRow, Shift, Store } from "../wallet/store";
@@ -170,4 +172,112 @@ export function usePresenterKey(): { token: string; valid: boolean | null; set: 
     }
   }, []);
   return { token, valid, set };
+}
+
+// ---- B-04: real devices or the demo devices, never a mix --------------------------------------------------
+
+export type DeviceMode = "hardware" | "sim";
+const MODE_KEY = "pasport.stage.mode";
+const STATION_KEY = "pasport.stage.station";
+
+export interface StationChoice {
+  id: string;
+  label: string;
+  lastTime: number | null;
+  intervalS: number;
+  fresh: boolean;
+}
+
+export interface Devices {
+  mode: DeviceMode;
+  setMode: (m: DeviceMode) => void;
+  /** the station every scene uses: the demo station in SIM mode, the chosen real station in hardware mode */
+  station: StationChoice | null;
+  /** the real stations of the site, freshest first (hardware mode chooses among them) */
+  realStations: StationChoice[];
+  pickStation: (id: string) => void;
+  /** the badge this mode expects: the demo badge, or the wallet's own badge when it is a real one */
+  badgeId: string | null;
+  /** the wallet is paired with a badge of the other mode */
+  mismatch: boolean;
+  isSim: (deviceId: string | null | undefined) => boolean;
+}
+
+function readSession(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(key: string, value: string): void {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    /* memory only */
+  }
+}
+
+/** Which devices the stage shows. A device is a simulator if the registry labels it SIM (§5.2) or it is one of
+ * the backend's demo devices (D-11). Freshness is per station: 3 · interval_s of its own certificate. */
+export function useDevices(live: Live, wallet: WalletView): Devices {
+  const registry = usePoll(() => api.devices(), 30000);
+  const [intervals, setIntervals] = useState<Record<string, number>>({});
+  const [mode, setModeState] = useState<DeviceMode | null>(() => {
+    const m = readSession(MODE_KEY);
+    return m === "hardware" || m === "sim" ? m : null;
+  });
+  const [picked, setPicked] = useState<string | null>(() => readSession(STATION_KEY));
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 2000);
+    return () => clearInterval(id);
+  }, []);
+
+  const demoIds = useMemo(() => new Set([live.demo?.station_id, live.demo?.badge_id].filter((x): x is string => !!x)), [live.demo]);
+  const labels = useMemo(() => new Map((registry.data ?? []).map((d) => [d.device_id, d.label])), [registry.data]);
+  const isSim = useCallback((id: string | null | undefined) => !!id && (demoIds.has(id) || simKind(labels.get(id)) !== null), [demoIds, labels]);
+
+  const siteStations = live.info?.stations ?? [];
+  const missing = siteStations.map((s) => s.station_id).filter((id) => !(id in intervals)).join(",");
+  useEffect(() => {
+    if (!missing) return;
+    for (const id of missing.split(",")) {
+      api.cert(id).then((c) => setIntervals((m) => ({ ...m, [id]: parseCert(c).intervalS })), () => setIntervals((m) => ({ ...m, [id]: 60 })));
+    }
+  }, [missing]);
+
+  const choice = (s: { station_id: string; label: string; last_time?: number | null }): StationChoice => {
+    const intervalS = intervals[s.station_id] ?? 60;
+    const lastTime = s.last_time ?? null;
+    return { id: s.station_id, label: s.label, lastTime, intervalS, fresh: lastTime !== null && now - lastTime <= 3 * intervalS };
+  };
+  const all = siteStations.map(choice);
+  const realStations = all.filter((s) => !isSim(s.id)).sort((a, b) => (b.lastTime ?? 0) - (a.lastTime ?? 0));
+  const simStation = all.find((s) => s.id === live.demo?.station_id) ?? all.find((s) => isSim(s.id)) ?? null;
+
+  // first visit: real devices if a real station is sending, otherwise the demo devices
+  const effective: DeviceMode = mode ?? (realStations.some((s) => s.fresh) ? "hardware" : "sim");
+  const station = effective === "sim" ? simStation : realStations.find((s) => s.id === picked) ?? realStations[0] ?? null;
+  const paired = wallet.snap.pairing?.device_id ?? null;
+  const badgeId = effective === "sim" ? live.demo?.badge_id ?? null : paired && !isSim(paired) ? paired : null;
+  const mismatch = !!paired && registry.data !== null && (effective === "sim" ? !isSim(paired) : isSim(paired));
+
+  return {
+    mode: effective,
+    setMode: (m) => {
+      setModeState(m);
+      writeSession(MODE_KEY, m);
+    },
+    station,
+    realStations,
+    pickStation: (id) => {
+      setPicked(id);
+      writeSession(STATION_KEY, id);
+    },
+    badgeId,
+    mismatch,
+    isSim,
+  };
 }

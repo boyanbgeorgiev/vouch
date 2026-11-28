@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n";
 import { LangSwitch } from "../../ui/ui";
-import { useLive, usePresenterKey, useWalletDb } from "./data";
+import { useDevices, useLive, usePresenterKey, useWalletDb } from "./data";
 import { Phone } from "./parts";
 import { SceneBankrupt, SceneDevices, ScenePacket, ScenePair, type SceneProps, SceneSeal, SceneShare, SceneShift, SceneVerify } from "./scenes";
 
@@ -57,9 +57,11 @@ export default function Stage() {
   const [picked, setPicked] = useState<number | null>(null);
   const [screen, setScreen] = useState<"worker" | "doctor">("worker");
   const [keyDraft, setKeyDraft] = useState("");
+  const devices = useDevices(live, wallet);
   const { snap } = wallet;
 
-  const fresh = !!live.status?.station?.fresh;
+  // B-04: "measuring" is about the station of the chosen mode, never any station that happens to send
+  const fresh = !!devices.station?.fresh;
   const share = snap.shares[0] ?? null;
   const doctorSrc = share ? `/v${new URL(share.url).hash}` : null;
   const doctorOpened = seen.has(`doctor:${share?.share_id ?? ""}`);
@@ -101,7 +103,7 @@ export default function Stage() {
     if (share) markSeen(`doctor:${share.share_id}`);
     setScreen("doctor");
   };
-  const props: SceneProps = { live, wallet, token: key.token, presenter: key.valid === true, openDoctor, doctorOpened };
+  const props: SceneProps = { live, wallet, token: key.token, presenter: key.valid === true, openDoctor, doctorOpened, devices };
 
   const summary = (i: number): string => {
     if (!done[i]) return t(`stage.${STEPS[i]!.id}.todo`);
@@ -114,7 +116,7 @@ export default function Stage() {
   };
   const fact = (p: Party): string => {
     switch (p) {
-      case "devices": return t(live.demo?.running || fresh ? "stage.party.devices.on" : "stage.party.devices.off");
+      case "devices": return t(!fresh ? "stage.party.devices.off" : devices.mode === "sim" ? "stage.party.devices.sim" : "stage.party.devices.hw");
       case "site": return live.info && live.info.stations.length === 0 ? t("stage.party.site.gone") : t("stage.party.site.fact", { n: live.info?.stations.reduce((n, s) => n + (s.packets ?? 0), 0) ?? 0 });
       case "relay": return t("stage.party.relay.fact", { inbox: snap.pairing ? 1 : 0, shares: snap.shares.length });
       case "phone": return t("stage.party.phone.fact", { n: snap.counts.badge + snap.counts.station, days: snap.days.length });
@@ -131,6 +133,13 @@ export default function Stage() {
           <span>{t("stage.tagline")}</span>
         </div>
         {live.status?.demo ? <span className="stage-demo">{t("code.W-01")}</span> : null}
+        <div className="stage-mode" role="group" aria-label={t("stage.mode.label")}>
+          {(["hardware", "sim"] as const).map((m) => (
+            <button key={m} type="button" className={devices.mode === m ? "choice-btn choice-on" : "choice-btn"} aria-pressed={devices.mode === m} onClick={() => devices.setMode(m)}>
+              {t(`stage.mode.${m}`)}
+            </button>
+          ))}
+        </div>
         <nav className="stage-links" aria-label={t("stage.pages")}>
           <Link to="/wallet">{t("home.wallet")}</Link>
           <Link to="/board">{t("home.board")}</Link>

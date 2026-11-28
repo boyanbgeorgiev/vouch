@@ -354,6 +354,8 @@ label.pick .muted { white-space: nowrap; }
 .stage-brand img { height: 1.9em; width: auto; flex: none; }
 .stage-brand span { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stage-demo { font-weight: 700; padding: 0.25em 0.7em; border-radius: var(--r-control); white-space: nowrap; font-size: 0.82em; }
+.stage-mode { display: inline-flex; flex: none; }
+.stage-mode .choice-btn { min-height: 2.6em; padding: 0.2em 0.8em; font-size: 0.9em; white-space: nowrap; }
 .stage-links { display: flex; gap: 1em; white-space: nowrap; }
 .stage-key { display: flex; align-items: center; gap: 0.4em; }
 .stage-key input { width: 11em; }

@@ -56,6 +56,8 @@ describe("i18n (AC-08)", () => {
     for (let n = 1; n <= 8; n++) used.add(`stage.s${n}.title`), used.add(`stage.s${n}.todo`);
     for (const n of [1, 2, 3, 5, 6, 7, 8]) used.add(`stage.s${n}.done`);
     for (const x of ["devices", "site", "relay", "phone", "tsa", "doctor"]) used.add(`stage.party.${x}`);
+    for (const x of ["hardware", "sim"]) used.add(`stage.mode.${x}`);
+    for (const x of ["on", "off", "hw", "sim"]) used.add(`stage.party.devices.${x}`);
     for (const x of ["quiet", "site", "hammer"]) used.add(`stage.world.noise.${x}`);
     for (const x of ["room", "hot", "extreme"]) used.add(`stage.world.heat.${x}`);
     for (const x of ["root", "station_key", "station_cert", "badge_key", "badge_cert"]) used.add(`stage.s1.missing.${x}`);

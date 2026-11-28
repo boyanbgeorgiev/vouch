@@ -19,7 +19,7 @@ import { heatTone, Status, type Tone } from "../../ui/ui";
 import { verifyInWorker } from "../verify/client";
 import { addHolderCard, createShare, endShift, pairBadge, startShift, stopShare } from "../wallet/logic";
 import type { DayRow } from "../wallet/store";
-import { type Live, usePoll, type WalletView } from "./data";
+import { type Devices, type Live, usePoll, type WalletView } from "./data";
 import { type ByteField, Bytes, Check, Facts, Framed, Hood, short, Tree } from "./parts";
 
 export interface SceneProps {
@@ -31,6 +31,8 @@ export interface SceneProps {
   /** show the doctor's phone with this share */
   openDoctor: () => void;
   doctorOpened: boolean;
+  /** B-04: real devices or the demo devices; every scene takes its station and badge from here */
+  devices: Devices;
 }
 
 const ROOT = hexToBytes(ROOT_PUB_HEX);
@@ -77,6 +79,12 @@ function Problem({ error }: { error: string | null }) {
 function NeedKey({ presenter }: { presenter: boolean }) {
   const { t } = useI18n();
   return presenter ? null : <p className="stage-needkey">{t("stage.needkey")}</p>;
+}
+
+/** The wallet holds a badge of the other mode: say so, never mix a real badge with the demo station or back. */
+function Mismatch({ devices }: { devices: Devices }) {
+  const { t } = useI18n();
+  return devices.mismatch ? <p className="stage-problem" role="alert">{t(devices.mode === "sim" ? "stage.mismatch.sim" : "stage.mismatch.hw")}</p> : null;
 }
 
 function Lede({ children }: { children: ReactNode }) {
@@ -129,12 +137,16 @@ const CERT_FIELDS = (t: (k: string) => string, c: ReturnType<typeof parseCert>, 
   { key: "sig", from: 66, to: 130, label: t("stage.f.root_sig") },
 ];
 
-export function SceneDevices({ live, token, presenter }: SceneProps) {
+export function SceneDevices({ live, wallet, token, presenter, devices }: SceneProps) {
   const { t, time, dateTime } = useI18n();
   const act = useAction();
   const now = useNow();
   const demo = live.demo;
-  const stationId = demo?.station_id ?? live.info?.stations[0]?.station_id ?? null;
+  const sim = devices.mode === "sim";
+  const stationId = devices.station?.id ?? null;
+  const latest = usePoll(() => (stationId ? api.stationLatest(stationId) : Promise.reject(new Error("no station"))), 3000);
+  const badgeRow = wallet.snap.packets.find((p) => p.type === 2 && p.device_id === devices.badgeId) ?? null;
+  const badgeAge = badgeRow ? Math.max(0, now - badgeRow.time) : null;
   const [cert, setCert] = useState<Uint8Array | null>(null);
   useEffect(() => {
     setCert(null);
@@ -142,8 +154,9 @@ export function SceneDevices({ live, token, presenter }: SceneProps) {
   }, [stationId]);
   const parsed = useMemo(() => (cert ? parseCert(cert) : null), [cert]);
   const certOk = cert ? verifyCert(cert, ROOT) === null : null;
-  const last = live.status?.station?.last_time ?? null;
+  const last = devices.station?.lastTime ?? null;
   const age = last === null ? null : Math.max(0, now - last);
+  const wbgtNow = devices.station?.fresh && latest.data?.derived.wbgt != null ? latest.data.derived.wbgt + (live.status?.demo_offset_c ?? 0) : null;
 
   return (
     <>
@@ -154,22 +167,44 @@ export function SceneDevices({ live, token, presenter }: SceneProps) {
           <p>{t("stage.s1.station.text")}</p>
           <Facts rows={[
             [t("stage.id"), <span className="mono">{stationId ?? "—"}</span>],
-            [t("stage.s1.state"), live.status?.station?.fresh ? <Status tone="green">{t("stage.s1.sending", { s: age ?? 0 })}</Status> : <Status tone="grey">{t("stage.s1.silent")}</Status>],
-            ["WBGT", live.status?.wbgt5 != null ? `${(live.status.wbgt5 + live.status.demo_offset_c).toFixed(1)} °C` : "—"],
+            [t("stage.s1.state"), devices.station?.fresh ? <Status tone="green">{t("stage.s1.sending", { s: age ?? 0 })}</Status> : <Status tone="grey">{t("stage.s1.silent")}</Status>],
+            ["WBGT", wbgtNow !== null ? `${wbgtNow.toFixed(1)} °C` : "—"],
           ]} />
         </section>
         <section>
           <h2>{t("stage.s1.badge")}</h2>
           <p>{t("stage.s1.badge.text")}</p>
-          <Facts rows={[
-            [t("stage.id"), <span className="mono">{demo?.badge_id ?? "—"}</span>],
-            [t("stage.s1.state"), demo?.running ? (demo.badge_paired ? <Status tone="green">{t("stage.s1.badge.sending")}</Status> : <Status tone="yellow">{t("stage.s1.badge.waiting")}</Status>) : <Status tone="grey">{t("stage.s1.silent")}</Status>],
-            [t("stage.world.noise"), demo ? `${demo.noise_levels[demo.noise] ?? "—"} dB(A)` : "—"],
-          ]} />
+          {sim ? (
+            <Facts rows={[
+              [t("stage.id"), <span className="mono">{demo?.badge_id ?? "—"}</span>],
+              [t("stage.s1.state"), demo?.running ? (demo.badge_paired ? <Status tone="green">{t("stage.s1.badge.sending")}</Status> : <Status tone="yellow">{t("stage.s1.badge.waiting")}</Status>) : <Status tone="grey">{t("stage.s1.silent")}</Status>],
+              [t("stage.world.noise"), demo ? `${demo.noise_levels[demo.noise] ?? "—"} dB(A)` : "—"],
+            ]} />
+          ) : (
+            <Facts rows={[
+              [t("stage.id"), <span className="mono">{devices.badgeId ?? "—"}</span>],
+              [t("stage.s1.state"), !devices.badgeId ? <Status tone="yellow">{t("stage.s1.badge.hw.unpaired")}</Status>
+                : badgeAge !== null && badgeAge <= 180 ? <Status tone="green">{t("stage.s1.badge.hw.sending", { s: badgeAge })}</Status>
+                : <Status tone="grey">{t("stage.s1.silent")}</Status>],
+            ]} />
+          )}
         </section>
       </div>
 
-      {demo && !demo.configured ? (
+      {!sim && devices.realStations.length > 1 ? (
+        <div className="choice" role="group" aria-label={t("stage.s1.pick")}>
+          <span className="choice-label">{t("stage.s1.pick")}</span>
+          {devices.realStations.map((s) => (
+            <button key={s.id} type="button" className={s.id === stationId ? "choice-btn choice-on" : "choice-btn"} aria-pressed={s.id === stationId} onClick={() => devices.pickStation(s.id)}>
+              {s.label} <span className="mono">{s.id.slice(0, 6)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {!sim && devices.realStations.length === 0 ? <p className="stage-note">{t("stage.s1.hw.none")}</p> : null}
+      <Mismatch devices={devices} />
+
+      {sim && demo && !demo.configured ? (
         <div className="stage-note">
           <strong>{t("stage.s1.unconfigured")}</strong>
           <ul>{demo.missing.map((m) => <li key={m}>{t(`stage.s1.missing.${m}`)}</li>)}</ul>
@@ -177,7 +212,7 @@ export function SceneDevices({ live, token, presenter }: SceneProps) {
         </div>
       ) : null}
 
-      {demo?.configured ? (
+      {sim && demo?.configured ? (
         <div className="stage-actions">
           {demo.running ? (
             <button type="button" className="btn" disabled={!presenter || act.busy} onClick={() => void act.run(() => api.demoStop(token).then(live.refresh))}>{t("stage.s1.stop")}</button>
@@ -188,10 +223,10 @@ export function SceneDevices({ live, token, presenter }: SceneProps) {
           {demo.running && !demo.station_on_site ? <span className="stage-problem">{t("stage.s1.offsite")}</span> : null}
         </div>
       ) : null}
-      <NeedKey presenter={presenter} />
+      {sim ? <NeedKey presenter={presenter} /> : null}
       <Problem error={act.error} />
-      <World live={live} token={token} presenter={presenter} />
-      <p className="scene-honest">{t("stage.s1.honest")}</p>
+      {sim ? <World live={live} token={token} presenter={presenter} /> : null}
+      <p className="scene-honest">{t(sim ? "stage.s1.honest" : "stage.s1.hw.honest")}</p>
 
       <Hood label={t("stage.hood.cert")}>
         {cert && parsed ? (
@@ -210,9 +245,9 @@ export function SceneDevices({ live, token, presenter }: SceneProps) {
 
 // ---- 2. a signed record -----------------------------------------------------------------------------
 
-export function ScenePacket({ live }: SceneProps) {
+export function ScenePacket({ devices }: SceneProps) {
   const { t, time, num } = useI18n();
-  const stationId = live.status?.station?.id ?? live.demo?.station_id ?? live.info?.stations[0]?.station_id ?? null;
+  const stationId = devices.station?.id ?? null;
   const latest = usePoll(() => (stationId ? api.stationLatest(stationId) : Promise.reject(new Error("no station"))), 2000);
   const [cert, setCert] = useState<Uint8Array | null>(null);
   const [forged, setForged] = useState(false);
@@ -290,7 +325,7 @@ export function ScenePacket({ live }: SceneProps) {
 
 // ---- 3. pairing -------------------------------------------------------------------------------------
 
-export function ScenePair({ live, wallet, token, presenter }: SceneProps) {
+export function ScenePair({ live, wallet, token, presenter, devices }: SceneProps) {
   const { t } = useI18n();
   const act = useAction();
   const [qr, setQr] = useState<string | null>(null);
@@ -332,11 +367,17 @@ export function ScenePair({ live, wallet, token, presenter }: SceneProps) {
         <Check state={pairing ? "ok" : "todo"} detail={pairing ? t("stage.s3.inbox.detail", { id: short(pairing.inbox_id, 4, 2) }) : null}>{t("stage.s3.inbox")}</Check>
         <Check state={holder ? "ok" : pairing ? "wait" : "todo"} detail={holder ? t("stage.s3.holder.detail", { name: holder.name, issuer: holder.issuer }) : t("stage.s3.holder.none")}>{t("stage.s3.holder")}</Check>
       </ul>
+      <Mismatch devices={devices} />
+      {devices.mode === "hardware" ? <p className="stage-note">{t("stage.s3.hw.how")}</p> : null}
       <div className="stage-actions">
-        <button type="button" className={pairing ? "btn" : "btn btn-primary btn-go"} disabled={!presenter || act.busy || !live.demo?.configured} onClick={() => void pairHere()}>
-          {t(pairing ? "stage.s3.again" : "stage.s3.here")}
-        </button>
-        <button type="button" className="btn" disabled={!presenter || act.busy || !live.demo?.configured} onClick={() => void showQr()}>{t("stage.s3.qr")}</button>
+        {devices.mode === "sim" ? (
+          <>
+            <button type="button" className={pairing ? "btn" : "btn btn-primary btn-go"} disabled={!presenter || act.busy || !live.demo?.configured} onClick={() => void pairHere()}>
+              {t(pairing ? "stage.s3.again" : "stage.s3.here")}
+            </button>
+            <button type="button" className="btn" disabled={!presenter || act.busy || !live.demo?.configured} onClick={() => void showQr()}>{t("stage.s3.qr")}</button>
+          </>
+        ) : null}
         {pairing && !holder ? (
           <label className="btn stage-file">
             {t("stage.s3.card")}
@@ -344,7 +385,7 @@ export function ScenePair({ live, wallet, token, presenter }: SceneProps) {
           </label>
         ) : null}
       </div>
-      <NeedKey presenter={presenter} />
+      {devices.mode === "sim" ? <NeedKey presenter={presenter} /> : null}
       <Problem error={act.error} />
       {qr ? (
         <div className="qr-block">
@@ -373,14 +414,14 @@ export function ScenePair({ live, wallet, token, presenter }: SceneProps) {
 
 // ---- 4. the shift -----------------------------------------------------------------------------------
 
-export function SceneShift({ live, wallet, token, presenter }: SceneProps) {
+export function SceneShift({ live, wallet, token, presenter, devices }: SceneProps) {
   const { t, time, num } = useI18n();
   const act = useAction();
   const [workload, setWorkload] = useState<Workload>("heavy");
   const [acclimatized, setAcclimatized] = useState(true);
   const { snap } = wallet;
   const today = snap.today;
-  const stationId = live.demo?.station_id ?? live.info?.stations[0]?.station_id ?? null;
+  const stationId = devices.station?.id ?? null;
   const shift = snap.shift;
   const since = shift?.t_start ?? 0;
   const rows = snap.packets.filter((p) => p.time >= since).slice(0, 8);
@@ -399,11 +440,13 @@ export function SceneShift({ live, wallet, token, presenter }: SceneProps) {
           <Choice label={t("stage.s4.acclimatized")} value={acclimatized ? "yes" : "no"} onPick={(v) => setAcclimatized(v === "yes")}
             options={[{ id: "yes", text: t("decl.acclimatized") }, { id: "no", text: t("decl.unacclimatized") }]} />
           <div className="stage-actions">
-            <button type="button" className="btn btn-primary btn-go" disabled={act.busy || !snap.pairing || !stationId}
+            <Mismatch devices={devices} />
+            <button type="button" className="btn btn-primary btn-go" disabled={act.busy || !snap.pairing || !stationId || devices.mismatch}
               onClick={() => void act.run(() => wallet.act((deps) => startShift(deps, stationId!, { workload, clothing: "work", acclimatized })))}>
               {t("stage.s4.start")}
             </button>
             {!snap.pairing ? <span className="muted">{t("stage.s4.pairfirst")}</span> : null}
+            {devices.station ? <span className="muted">{t("stage.s4.at", { station: devices.station.label })}</span> : null}
           </div>
           <p className="scene-honest">{t("code.I-02")}</p>
         </div>
@@ -428,7 +471,7 @@ export function SceneShift({ live, wallet, token, presenter }: SceneProps) {
         </div>
       )}
       <Problem error={act.error} />
-      {shift ? <World live={live} token={token} presenter={presenter} /> : null}
+      {shift && devices.mode === "sim" ? <World live={live} token={token} presenter={presenter} /> : null}
 
       {shift ? (
         <>
@@ -486,14 +529,14 @@ function useDayLeaves(wallet: WalletView, day: DayRow | null): Uint8Array[] {
   return leaves;
 }
 
-export function SceneSeal({ live, wallet }: SceneProps) {
+export function SceneSeal({ live, wallet, devices }: SceneProps) {
   const { t, date, dateTimeUtc } = useI18n();
   const act = useAction();
   const now = useNow();
   const { snap } = wallet;
   const day = snap.days[0] ?? null;
   const leaves = useDayLeaves(wallet, day);
-  const interval = live.demo?.interval_s ?? 10;
+  const interval = devices.station?.intervalS ?? live.demo?.interval_s ?? 10;
   const closing = day?.status === "closing";
   const sealed = day?.status === "sealed";
   const waitLeft = day && closing ? Math.max(0, day.t_end + 2 * interval - now) : 0;
