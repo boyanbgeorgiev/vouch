@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import random
 import struct
+import time
 
 import httpx
 
@@ -28,11 +29,20 @@ import simlib
 def linked_hash(client: httpx.Client, station_id: str, t: int, interval: int) -> bytes:
     if not station_id:
         return bytes(32)
-    r = client.get(f"/v1/site/stations/{station_id}/latest.bin")
-    if r.status_code != 200 or len(r.content) != 130 or r.content[1] != simlib.packets.TYPE_STATION:
-        return bytes(32)
-    station_time = struct.unpack_from("<I", r.content, 14)[0]
-    return hashlib.sha256(r.content).digest() if t - 3 * interval <= station_time <= t else bytes(32)
+    # Both simulators wake at the same boundary. If the badge asks first, it gets the station's record of the
+    # interval before, and the first badge record of a day then points outside the day (W-04 on a short day).
+    # So it waits up to 2 s for the station's record of the same interval, and takes an older one only then.
+    content = b""
+    for _ in range(10):
+        r = client.get(f"/v1/site/stations/{station_id}/latest.bin")
+        if r.status_code != 200 or len(r.content) != 130 or r.content[1] != simlib.packets.TYPE_STATION:
+            return bytes(32)
+        content = r.content
+        if struct.unpack_from("<I", content, 14)[0] >= t:
+            break
+        time.sleep(0.2)
+    station_time = struct.unpack_from("<I", content, 14)[0]
+    return hashlib.sha256(content).digest() if t - 3 * interval <= station_time <= t else bytes(32)
 
 
 def main() -> int:
