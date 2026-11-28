@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // "Today" (F-17, F-18): dose, LEX,8h, the newest LAeq, the heat status of the shift's station, sync, shift buttons.
 import { useEffect, useState } from "react";
-import { api, type SiteInfoDto } from "../../api";
+import { api, type SiteInfoDto, type SiteStatusDto } from "../../api";
 import { CLOTHING_CAV, WORKLOAD_M, type Clothing, type Workload } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
 import { Banner, Card, Gauge, heatTone, Live, PhaseBar, Status, StatusField, Term, type Tone, useTween } from "../../ui/ui";
+import { dustFor } from "./dust";
 import { endShift, parseStationSticker, startShift } from "./logic";
 import { Scanner } from "./Scanner";
 import type { Decl } from "./store";
@@ -85,6 +86,8 @@ export function Today() {
           </div>
         </Card>
       ) : null}
+
+      {today.shift ? <SiteDust stationId={today.shift.stationId} /> : null}
 
       <Card title={t("today.sync")}>
         <dl className="facts">
@@ -180,5 +183,43 @@ function StartShift({ onDone }: { onDone: () => void }) {
         </Card>
       )}
     </>
+  );
+}
+
+/** B-08: the station's dust signal as context of the site, refreshed with the site's public status. */
+function SiteDust({ stationId }: { stationId: string }) {
+  const { t, num, time } = useI18n();
+  const [status, setStatus] = useState<SiteStatusDto | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    let alive = true;
+    const pull = () => api.siteStatus().then((s) => { if (alive) { setStatus(s); setOffline(false); } }, () => alive && setOffline(true));
+    void pull();
+    const a = setInterval(pull, 5000);
+    const b = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => {
+      alive = false;
+      clearInterval(a);
+      clearInterval(b);
+    };
+  }, []);
+  const v = dustFor(status, stationId, now, offline);
+  if (v.kind === "none") return null;
+  return (
+    <Card title={t("today.dust", { station: v.label })}>
+      {v.kind === "reading" ? (
+        <>
+          <p className="dust-now"><Live /> <strong>{num(v.voMv, 0)} mV</strong>
+            {v.estimate !== null ? <span> · {t("board.dust.estimate", { value: num(v.estimate, 0) })}</span> : null}
+            {v.overRange ? <span> · {t("board.dust.range")}</span> : null}
+          </p>
+          <p className="muted">{t("board.dust.received", { time: time(v.measuredAt) })}</p>
+        </>
+      ) : (
+        <p>{t(v.kind === "stale" ? "board.dust.stale" : "board.dust.invalid")}</p>
+      )}
+      <p className="muted">{t("today.dust.note")}</p>
+    </Card>
   );
 }

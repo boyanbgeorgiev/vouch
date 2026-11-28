@@ -156,6 +156,8 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 .shiftbar strong { font-family: var(--font-display); font-size: var(--text-lead); font-weight: 720; letter-spacing: var(--track-display); }
 .shiftbar > span:last-child { margin-left: auto; color: var(--ink-soft); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 /* the one reading of a section */
+.dust-now { font-family: var(--font-display); font-size: var(--text-title); font-variant-numeric: tabular-nums; margin: var(--s-1) 0; }
+.dust-now span { font-family: var(--font-body); font-size: var(--text-small); }
 .dose-value { font-family: var(--font-display); font-size: 4.75rem; font-weight: 760; letter-spacing: -0.035em; line-height: 0.95; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .heat-wbgt { font-family: var(--font-display); font-size: 3rem; font-weight: 750; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .heat-wbgt .heat-unit { font-family: var(--font-body); font-size: var(--text-small); font-weight: 600; letter-spacing: 0; color: var(--ink-soft); }
