@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <unity.h>
 #include "../../src/station/interval.h"
+#include "../../src/station/dust_timing.h"
 
 void setUp() {}
 void tearDown() {}
@@ -71,12 +72,37 @@ static void test_duration_change_and_backward_time_reset() {
     TEST_ASSERT_EQUAL(0, intervals.current.n[0]);
 }
 
+static void test_dust_accepts_observed_adc_conversion_latency() {
+    // Hardware DUSTDIAG showed before=229 after=264 us=42. With the
+    // 20-us lead time, the same observed 35-count duration fits in the pulse.
+    using namespace dust_timing;
+    TEST_ASSERT_EQUAL_UINT(213, request_ticks);
+    TEST_ASSERT_EQUAL_UINT(262, pulse_ticks);
+    TEST_ASSERT_TRUE(conversion_valid(request_ticks, request_ticks + 35, 42));
+    TEST_ASSERT_TRUE(conversion_valid(request_ticks + request_window_ticks,
+                                      request_ticks + request_window_ticks + 35, 42));
+    TEST_ASSERT_FALSE(conversion_valid(229, 264, 42));
+}
+
+static void test_dust_rejects_mistimed_or_stalled_conversions() {
+    using namespace dust_timing;
+    TEST_ASSERT_FALSE(in_window(request_ticks - 1));
+    TEST_ASSERT_FALSE(in_window(request_ticks + request_window_ticks + 1));
+    TEST_ASSERT_FALSE(conversion_valid(request_ticks, pulse_ticks, 60));
+    TEST_ASSERT_FALSE(conversion_valid(request_ticks, request_ticks, 1));
+    TEST_ASSERT_FALSE(conversion_valid(request_ticks, 0, 42));
+    TEST_ASSERT_FALSE(conversion_valid(request_ticks, request_ticks + 35, max_call_us + 1));
+    TEST_ASSERT_FALSE(conversion_valid(request_ticks, request_ticks + 1, 0));
+}
+
 static int run_all() {
     UNITY_BEGIN();
     RUN_TEST(test_partial_interval_is_discarded);
     RUN_TEST(test_late_sample_cannot_contaminate_next_interval);
     RUN_TEST(test_clock_change_discards_pending_intervals);
     RUN_TEST(test_duration_change_and_backward_time_reset);
+    RUN_TEST(test_dust_accepts_observed_adc_conversion_latency);
+    RUN_TEST(test_dust_rejects_mistimed_or_stalled_conversions);
     return UNITY_END();
 }
 

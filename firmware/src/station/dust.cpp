@@ -7,12 +7,13 @@
 #include <soc/ledc_reg.h>
 #include "config.h"
 #include "dust.h"
+#include "dust_timing.h"
 
 static_assert(PIN_DUST_VO == 34, "GPIO34 is ESP32 ADC1 channel 6");
 static constexpr adc1_channel_t channel = ADC1_CHANNEL_6;
-static constexpr unsigned cycle = 8192;  // timer counts in 10 ms
-static constexpr unsigned pulse = 262;   // 320 us
-static constexpr unsigned sample = 229;  // 280 us
+static constexpr unsigned cycle = dust_timing::counts;
+static constexpr unsigned pulse = dust_timing::pulse_ticks;
+static constexpr unsigned sample = dust_timing::request_ticks;
 static esp_adc_cal_characteristics_t calibration;
 static bool ready;
 static const char *init_stage = "not_initialized";
@@ -33,7 +34,7 @@ bool dust_begin() {
     timer.speed_mode = LEDC_HIGH_SPEED_MODE;
     timer.duty_resolution = LEDC_TIMER_13_BIT;
     timer.timer_num = LEDC_TIMER_0;
-    timer.freq_hz = 100;
+    timer.freq_hz = 1000000u / dust_timing::period_us;
     timer.clk_cfg = LEDC_USE_APB_CLK;
     init_stage = "pwm_timer";
     if ((init_error = ledc_timer_config(&timer)) != ESP_OK) return false;
@@ -73,7 +74,7 @@ int dust_read_mv(DustDiagnostics &d) {
     // Give a preempted task up to three more pulses. Never let a late ADC read look valid.
     while (micros() - start < 40000) {
         const unsigned before = phase();
-        if (before >= sample && before <= sample + 3) {
+        if (dust_timing::in_window(before)) {
             const uint32_t started = micros();
             const int raw = adc1_get_raw(channel);
             const unsigned after = phase();
@@ -87,7 +88,7 @@ int dust_read_mv(DustDiagnostics &d) {
             observe_phase(d, before);
             observe_phase(d, after);
             d.adc_mv = raw > 0 && raw < 4095 ? (int)esp_adc_cal_raw_to_voltage(raw, &calibration) : -1;
-            if (after <= before || after >= pulse || elapsed > 40) {
+            if (!dust_timing::conversion_valid(before, after, elapsed)) {
                 ++d.late;
             } else if (raw <= 0 || raw >= 4095) {
                 ++d.rail;
