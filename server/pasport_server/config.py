@@ -26,6 +26,9 @@ class Settings:
     tsa_freetsa_ca: Path
     tsa_freetsa_cert: Path
     tsa_both: bool
+    tsa_btrust: bool          # B-Trust qualified timestamps first (D-13); off unless PSP_TSA_BTRUST=1
+    tsa_btrust_url: str
+    tsa_btrust_daily_max: int  # real requests to B-Trust per UTC day; after that the free TSAs stamp
     inbox_ttl_h: int
     share_ttl_default_d: int
     share_ttl_max_d: int
@@ -67,6 +70,9 @@ def load(env: Optional[dict] = None) -> Settings:
         tsa_freetsa_ca=Path(env.get("PSP_TSA_FREETSA_CA", SERVER_DIR / "tsa" / "cacert.pem")),
         tsa_freetsa_cert=Path(env.get("PSP_TSA_FREETSA_CERT", SERVER_DIR / "tsa" / "tsa.crt")),
         tsa_both=env.get("PSP_TSA_BOTH", "0") == "1",
+        tsa_btrust=env.get("PSP_TSA_BTRUST", "0") == "1",
+        tsa_btrust_url=env.get("PSP_TSA_BTRUST_URL", "http://tsa.b-trust.org"),
+        tsa_btrust_daily_max=int(env.get("PSP_TSA_BTRUST_DAILY_MAX", "40")),
         inbox_ttl_h=int(env.get("PSP_INBOX_TTL_H", "72")),
         share_ttl_default_d=int(env.get("PSP_SHARE_TTL_DEFAULT_D", "7")),
         share_ttl_max_d=int(env.get("PSP_SHARE_TTL_MAX_D", "30")),

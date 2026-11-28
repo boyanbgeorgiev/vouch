@@ -51,7 +51,7 @@ describe("i18n (AC-08)", () => {
     for (const x of ["both", "noise", "heat"]) used.add(`share.streams.${x}`);
     for (const x of ["wallet", "board", "site"]) used.add(`home.${x}`), used.add(`home.${x}.text`);
     for (const x of ["yours", "public", "choice"]) used.add(`onb.${x}.title`), used.add(`onb.${x}.text`);
-    for (const x of ["freetsa", "digicert"]) used.add(`tsa.${x}`);
+    for (const x of ["freetsa", "digicert", "btrust"]) used.add(`tsa.${x}`);
     for (const x of ["sim", "laptop"]) used.add(`verify.sim.${x}`);
     for (let n = 1; n <= 8; n++) used.add(`stage.s${n}.title`), used.add(`stage.s${n}.todo`);
     for (const n of [1, 2, 3, 5, 6, 7, 8]) used.add(`stage.s${n}.done`);

@@ -131,6 +131,7 @@ cd server && PSP_ADMIN_TOKEN=$(openssl rand -hex 32) PSP_PUBLIC_ORIGIN=https://<
 | OpenSSL | 3.0 | Apache-2.0 | `openssl ts -verify` на сървъра |
 | **Данни** | | | |
 | FreeTSA CA и TSA сертификат | — | публични | проверка на печатите, SHA-256 по-долу |
+| B-Trust Root Qualified CA и Operational Qualified CA (БОРИКА АД) | — | публични | проверка на квалифицираните печати (D-13), SHA-256 по-долу |
 | DigiCert Trusted Root G4, FreeTSA Root CA | — | публични | вградени в `web/src/core/tsa_roots.ts` за F-28 |
 | Звукът на къртача | — | свободен лиценз (CC0) | демото; източникът се добавя тук, когато е избран |
 
@@ -139,6 +140,13 @@ cd server && PSP_ADMIN_TOKEN=$(openssl rand -hex 32) PSP_PUBLIC_ORIGIN=https://<
 ```text
 2151b61137ffa86bf664691ba67e7da0b19f98c758e3d228d5d8ebf27e044438  server/tsa/cacert.pem
 8bfb0305bb64e2571ca507552ef3245cb1c2fee8728e0ff8689225081ea13467  server/tsa/tsa.crt
+```
+
+Веригата на B-Trust (D-13), публичните сертификати на БОРИКА АД:
+
+```text
+4b35cb2a8261dd34fc7c720f45bbc2135ccf3f49dd679b6f9e42e795455e0fcc  server/tsa/btrust-root-qca.pem
+76391f73e772f6d892fa73f64f89c17968f8fc86e76a5a565dfb2579c702ddce  server/tsa/btrust-oper-qca.pem
 ```
 
 ## SHA-256 на уеб билда

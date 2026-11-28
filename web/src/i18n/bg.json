@@ -38,6 +38,7 @@
   "device.station": "Станция",
   "tsa.freetsa": "FreeTSA",
   "tsa.digicert": "DigiCert",
+  "tsa.btrust": "B-Trust (квалифициран)",
   "noise.band.green": "Под долната стойност за действие (80 dB)",
   "noise.band.yellow": "Над долната стойност за действие (80 dB)",
   "noise.band.orange": "Над горната стойност за действие (85 dB)",

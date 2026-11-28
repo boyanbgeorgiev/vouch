@@ -8,7 +8,7 @@ from typing import List, Optional, Tuple
 import httpx
 from asn1crypto import tsp
 
-from . import clock, db
+from . import btrust, clock, db
 
 TIMEOUT_S = 10
 SYSTEM_CA = "/etc/ssl/certs/ca-certificates.crt"
@@ -18,8 +18,26 @@ class TsaError(Exception):
     pass
 
 
+# every TSA whose tokens this server can check, whether or not it is asked for new ones
+KNOWN = ("btrust", "freetsa", "digicert")
+
+
+def btrust_used_today(settings) -> int:
+    """Requests sent to B-Trust since 00:00 UTC, failed ones too: each one is a real request to a paid service."""
+    start = clock.now() - clock.now() % 86400
+    conn = db.connect(settings.data_dir, "relay")
+    try:
+        return conn.execute("SELECT COUNT(*) FROM tsa_log WHERE tsa = 'btrust' AND created_at >= ?", (start,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
 def tsa_list(settings) -> List[Tuple[str, str]]:
-    return [("freetsa", settings.tsa_freetsa_url), ("digicert", settings.tsa_digicert_url)]
+    """The TSAs to ask, in order. B-Trust (qualified, D-13) is first when it is switched on and under its daily cap."""
+    free = [("freetsa", settings.tsa_freetsa_url), ("digicert", settings.tsa_digicert_url)]
+    if settings.tsa_btrust and btrust_used_today(settings) < settings.tsa_btrust_daily_max:
+        return [("btrust", settings.tsa_btrust_url), *free]
+    return free
 
 
 def _openssl(args: List[str], data: Optional[bytes] = None) -> subprocess.CompletedProcess:
@@ -56,7 +74,14 @@ def _query_nonce(query: bytes) -> Optional[int]:
 
 
 def openssl_verify(settings, digest_hex: str, der: bytes, name: str) -> bool:
-    """`openssl ts -verify -digest`: FreeTSA against its own chain, DigiCert against the system CA bundle."""
+    """`openssl ts -verify -digest`: FreeTSA against its own chain, DigiCert against the system CA bundle,
+    B-Trust against the BORICA qualified CAs and its time-stamp policy (btrust.py)."""
+    if name == "btrust":
+        try:
+            btrust.verify(digest_hex, der)
+            return True
+        except btrust.BtrustError:
+            return False
     chain = (["-CAfile", str(settings.tsa_freetsa_ca), "-untrusted", str(settings.tsa_freetsa_cert)]
              if name == "freetsa" else ["-CAfile", SYSTEM_CA])
     fd, path = tempfile.mkstemp(suffix=".tsr")
@@ -71,6 +96,12 @@ def openssl_verify(settings, digest_hex: str, der: bytes, name: str) -> bool:
 
 def ask(settings, name: str, url: str, digest_hex: str) -> Tuple[bytes, int]:
     """One TSA: (token DER, genTime), or TsaError. Checks status, imprint, nonce and the chain."""
+    if name == "btrust":
+        try:
+            token = btrust.stamp(digest_hex, url)
+        except btrust.BtrustError as e:
+            raise TsaError(str(e)[:120])
+        return token["der"], token["gen_time"]
     query = make_query(digest_hex)
     try:
         r = httpx.post(url, content=query, headers={"Content-Type": "application/timestamp-query"}, timeout=TIMEOUT_S)
@@ -103,10 +134,13 @@ def _log(settings, digest_hex: str, name: str, ok: bool, gen_time: Optional[int]
         conn.close()
 
 
-def stamp(settings, digest_hex: str) -> dict:
-    """POST /v1/relay/tsa: FreeTSA first, DigiCert on any failure; both when PSP_TSA_BOTH=1."""
+def stamp(settings, digest_hex: str, free_only: bool = False) -> dict:
+    """POST /v1/relay/tsa: the first TSA of tsa_list that answers; the next one on any failure; all when
+    PSP_TSA_BOTH=1."""
     tokens, errors = [], []
     for name, url in tsa_list(settings):
+        if free_only and name == "btrust":
+            continue
         if tokens and not settings.tsa_both:
             break
         try:
@@ -130,7 +164,7 @@ def check(settings, digest_hex: str, der: bytes) -> dict:
         return {"ok": False, "tsa": None, "gen_time": None, "reason": "E-08"}
     if info["imprint_alg"] != "sha256" or info["imprint"] != digest_hex:
         return {"ok": False, "tsa": None, "gen_time": info["gen_time"], "reason": "E-07"}
-    for name, _ in tsa_list(settings):
+    for name in KNOWN:
         if openssl_verify(settings, digest_hex, der, name):
             return {"ok": True, "tsa": name, "gen_time": info["gen_time"], "reason": None}
     return {"ok": False, "tsa": None, "gen_time": info["gen_time"], "reason": "E-08"}

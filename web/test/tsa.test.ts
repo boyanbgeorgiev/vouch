@@ -25,6 +25,7 @@ describe("RFC 3161 token", () => {
   });
 });
 
+import BTRUST from "./fixtures/btrust_mth_P1_P2_B1.json";
 import DIGI from "./fixtures/digicert_mth_P1_P2_B1.json";
 import { verifyTokenSignature } from "../src/core/tsa";
 import { TSA_ROOTS } from "../src/core/tsa_roots";
@@ -37,6 +38,19 @@ describe("F-28 token signature and chain in the browser", () => {
     expect(await verifyTokenSignature(free)).toBe(true);
     expect(await verifyTokenSignature(digi)).toBe(true);
     expect(bytesToHex(parseTimeStampResp(digi).imprint)).toBe(DIGI.hash);
+  });
+
+  it("accepts a real B-Trust qualified token: its TSA certificate chains to the embedded BORICA CAs", async () => {
+    const der = base64UrlToBytes(BTRUST.tsr);
+    const info = parseTimeStampResp(der);
+    expect(bytesToHex(info.imprint)).toBe(BTRUST.hash);
+    expect(info.genTime).toBe(BTRUST.gen_time);
+    expect(await verifyTokenSignature(der)).toBe(true);
+    // without the B-Trust anchors there is no path, and one changed byte of the signature breaks it
+    expect(await verifyTokenSignature(der, TSA_ROOTS.filter((r) => r.tsa !== "btrust"))).toBe(false);
+    const forged = der.slice();
+    forged[forged.length - 20] = forged[forged.length - 20]! ^ 1;
+    expect(await verifyTokenSignature(forged)).toBe(false);
   });
 
   it("refuses another root, a changed signature and a changed TSTInfo", async () => {

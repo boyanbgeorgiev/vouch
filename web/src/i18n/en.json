@@ -38,6 +38,7 @@
   "device.station": "Station",
   "tsa.freetsa": "FreeTSA",
   "tsa.digicert": "DigiCert",
+  "tsa.btrust": "B-Trust (qualified)",
   "noise.band.green": "Below the lower action value (80 dB)",
   "noise.band.yellow": "Above the lower action value (80 dB)",
   "noise.band.orange": "Above the upper action value (85 dB)",

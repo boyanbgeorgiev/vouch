@@ -211,13 +211,19 @@ def delete_inbox(inbox_id: str, request: Request):
 
 # ---- K-04 timestamps --------------------------------------------------------------------------------
 
+class StampIn(BaseModel):
+    digest: str
+    # a check that only needs to know a TSA answers (preflight.py) asks for a free one: no qualified stamp is spent
+    free: bool = False
+
+
 @router.post("/tsa")
-def timestamp(body: DigestIn, request: Request):
+def timestamp(body: StampIn, request: Request):
     if not limiter.allow("tsa", _ip(request)):
         raise ApiError(429)
     if not HEX32.match(body.digest):
         raise ApiError(400, "BAD_REQUEST", "digest is 64 hex (SHA-256)")
-    result = tsa.stamp(request.app.state.settings, body.digest)
+    result = tsa.stamp(request.app.state.settings, body.digest, free_only=body.free)
     if not result["tokens"]:
         raise ApiError(502, "UPSTREAM", "no TSA answered")
     return {"tokens": [{"tsa": t["tsa"], "tsr": b64url(t["der"]), "gen_time": t["gen_time"]} for t in result["tokens"]],

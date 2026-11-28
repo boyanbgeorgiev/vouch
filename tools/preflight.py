@@ -166,7 +166,8 @@ def check_site(http, now: Callable[[], float], min_wbgt: float) -> List[Result]:
 
 def check_tsa(http) -> Result:
     try:
-        r = http.post("/v1/relay/tsa", json={"digest": secrets.token_hex(32)})
+        # "free": a rehearsal check must not spend a qualified B-Trust timestamp (D-13)
+        r = http.post("/v1/relay/tsa", json={"digest": secrets.token_hex(32), "free": True})
         if r.status_code != 200:
             return Result("FAIL", "TSA", f"HTTP {r.status_code}: recorded days still verify; new days stay „без печат“")
         names = [t["tsa"] for t in r.json()["tokens"]]
