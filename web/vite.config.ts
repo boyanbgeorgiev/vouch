@@ -29,7 +29,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png}"],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/v1\//, /^\/mqtt/, /^\/_tunnel/],
+        // /q/<code> must reach the server even when the app is installed: it counts the scan and redirects
+        navigateFallbackDenylist: [/^\/v1\//, /^\/mqtt/, /^\/_tunnel/, /^\/q\//],
         cleanupOutdatedCaches: true,
       },
     }),

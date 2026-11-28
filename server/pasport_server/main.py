@@ -19,6 +19,7 @@ from .errors import STATUS_CODES, ApiError, error_response
 from .registry import router as registry_router
 from .demo import Demo
 from .demo import router as demo_router
+from .links import router as links_router
 from .relay import router as relay_router
 from .site import router as site_router
 
@@ -204,6 +205,7 @@ def create_app(settings: Optional[config.Settings] = None) -> FastAPI:
     app.include_router(site_router)
     app.include_router(relay_router)
     app.include_router(demo_router)
+    app.include_router(links_router)
 
     if settings.web_dist.is_dir():
         app.mount("/", WebApp(directory=settings.web_dist, html=True), name="web")
