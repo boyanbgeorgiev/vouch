@@ -4,7 +4,8 @@ import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { I18nProvider, useI18n } from "./i18n";
-import { Disclaimer, LangSwitch } from "./ui/ui";
+import { Disclaimer, LangSwitch, Logo } from "./ui/ui";
+import "./tokens.css";
 import "./styles.css";
 
 const Wallet = lazy(() => import("./apps/wallet/Wallet"));
@@ -27,7 +28,7 @@ function Front() {
   return (
     <div className="page">
       <header className="top">
-        <h1>{t("app.title")}</h1>
+        <h1><Logo /></h1>
         <LangSwitch />
       </header>
       <main>

@@ -115,6 +115,7 @@ cd server && PSP_ADMIN_TOKEN=$(openssl rand -hex 32) PSP_PUBLIC_ORIGIN=https://<
 | **Уеб (npm)** | | | |
 | React, React DOM, React Router | 18.3.1, 18.3.1, 6.30.6 | MIT | интерфейсът |
 | @noble/curves, @noble/hashes, @noble/ciphers | 1.9.7, 1.8.0, 1.3.0 | MIT | Ed25519, X25519, SHA-256, BLAKE2b, scrypt, XChaCha20-Poly1305 |
+| Inter, Inter Tight (@fontsource-variable) | 5.3.0 | OFL-1.1 | шрифтовете на интерфейса, сервирани от нашия сървър |
 | pkijs, asn1js | 3.4.3, 3.1.0 | BSD-3-Clause | подписът и веригата на RFC 3161 токена (F-28) |
 | idb | 8.0.4 | ISC | IndexedDB |
 | qrcode, qr-scanner | 1.5.4, 1.4.2 | MIT | QR кодове и скенер |

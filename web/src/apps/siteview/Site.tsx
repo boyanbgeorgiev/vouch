@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type SiteInfoDto, type SiteStatusDto, type TeamStatusDto } from "../../api";
 import { CLOTHING_CAV, WORKLOAD_M } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
-import { Banner, Card, heatTone, LangSwitch, Status } from "../../ui/ui";
+import { Banner, Card, heatTone, LangSwitch, Mark, Status } from "../../ui/ui";
 
 export default function Site() {
   const { t, num, dateTime } = useI18n();
@@ -45,7 +45,7 @@ export default function Site() {
     <div className="page page-site">
       <header className="top">
         <div>
-          <h1>{t("site.title")}{info ? `: ${info.name}` : ""}</h1>
+          <h1><Mark />{t("site.title")}{info ? `: ${info.name}` : ""}</h1>
           <p className="muted">{info?.site_code}</p>
         </div>
         <LangSwitch />

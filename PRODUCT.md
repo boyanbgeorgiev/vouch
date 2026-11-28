@@ -21,6 +21,17 @@ Success for the event: a person who opens the platform cold understands, without
 
 Evidence: strict, calm, credible. The tone of an official record or a lab protocol, not of a startup landing page. Plain Bulgarian first; the technical term second, for those who want it. It never oversells: what is not proven is said as plainly as what is.
 
+### Voice
+
+- **Plain words first.** One sentence a worker understands; the technical term second, in brackets or under "Под капака".
+- **Short.** One idea per sentence. No exclamation marks, no "просто", "лесно", "мощен".
+- **One word for one thing:** запис (a packet), ден, печат (a timestamp; "времеви печат" the first time on a screen), отпечатък (a hash), издател, значка, станция, жега (heat; WBGT is its measure), шум, доза, смяна, история, споделяне, проверка.
+- **Who is spoken to:** the worker and the presenter as "ти"; the doctor and the employer as "вие".
+- **Buttons** are a verb and its object: "Започни смяна", "Сподели с лекар". **Statuses** are a word in capitals, always with their icon.
+- **Errors** say what happened and what to do next, and never blame.
+- **Limits are stated where they apply:** demo mode, simulators, what is declared and not proven.
+- Texts quoted by SPEC §9 (the statuses, the board's phrases, "Печат ✓") stay as the spec has them.
+
 ## Anti-references
 
 - Crypto and security clichés: dark background with neon green, padlock icons, "blockchain" glow.

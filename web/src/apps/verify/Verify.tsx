@@ -9,7 +9,7 @@ import { applyHolders, normalizeName } from "../../core/holder";
 import { ROOT_KEY_ID_HEX, ROOT_PUB_HEX } from "../../core/root_pub";
 import { openShare, parseShareFragment } from "../../core/share";
 import { useI18n } from "../../i18n";
-import { Banner, Card, Disclaimer, LangSwitch, Status } from "../../ui/ui";
+import { Banner, Card, Disclaimer, LangSwitch, Mark, Status } from "../../ui/ui";
 import { verifyInWorker } from "./client";
 import { DayCard } from "./DayCard";
 import { useSimulated } from "./labels";
@@ -108,7 +108,7 @@ export default function Verify() {
     <div className="page page-verify">
       <header className="top">
         <div>
-          <h1>{t("verify.title")}</h1>
+          <h1><Mark />{t("verify.title")}</h1>
           <p className="muted">
             {t("verify.root")} <span className="mono">{fingerprint}</span>
           </p>

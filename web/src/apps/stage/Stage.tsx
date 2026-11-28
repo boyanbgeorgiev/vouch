@@ -127,7 +127,7 @@ export default function Stage() {
     <div className="stage">
       <header className="stage-top">
         <div className="stage-brand">
-          <strong>Vouch</strong>
+          <img src="/brand/vouch-logo.svg" alt="Vouch" />
           <span>{t("stage.tagline")}</span>
         </div>
         {live.status?.demo ? <span className="stage-demo">{t("code.W-01")}</span> : null}

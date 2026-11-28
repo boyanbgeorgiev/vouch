@@ -2,7 +2,7 @@
 // /wallet — the worker's passport (SPEC §9.4). First run and pairing, then four tabs.
 import { useState } from "react";
 import { useI18n } from "../../i18n";
-import { Banner, Card, Disclaimer, LangSwitch } from "../../ui/ui";
+import { Banner, Card, Disclaimer, Icon, LangSwitch, Live, Logo, Mark } from "../../ui/ui";
 import { pairBadge, parseBadgeSticker } from "./logic";
 import { Passport } from "./Passport";
 import { Scanner } from "./Scanner";
@@ -12,11 +12,11 @@ import { Today } from "./Today";
 import { useWallet, WalletProvider } from "./useWallet";
 
 type Tab = "today" | "passport" | "share" | "settings";
-const TABS: { id: Tab; icon: string }[] = [
-  { id: "today", icon: "◉" },
-  { id: "passport", icon: "▤" },
-  { id: "share", icon: "⇪" },
-  { id: "settings", icon: "⚙" },
+const TABS: { id: Tab; icon: "today" | "history" | "share" | "settings" }[] = [
+  { id: "today", icon: "today" },
+  { id: "passport", icon: "history" },
+  { id: "share", icon: "share" },
+  { id: "settings", icon: "settings" },
 ];
 
 export default function Wallet() {
@@ -36,7 +36,7 @@ function Shell() {
   return (
     <div className="page page-wallet">
       <header className="top">
-        <h1>{t(`wallet.tab.${tab}`)}</h1>
+        <h1><Mark />{t(`wallet.tab.${tab}`)}</h1>
         <LangSwitch />
       </header>
       {today.demo ? <Banner tone="demo">{t("code.W-01")}</Banner> : null}
@@ -51,8 +51,8 @@ function Shell() {
       <nav className="tabs" aria-label={t("wallet.nav")}>
         {TABS.map(({ id, icon }) => (
           <button key={id} type="button" className={id === tab ? "tab tab-on" : "tab"} aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)}>
-            <span aria-hidden="true">{icon}</span>
-            {t(`wallet.tab.${id}`)}
+            <Icon name={icon} />
+            <span>{t(`wallet.tab.${id}`)}{id === "today" && today.shift ? <> <Live /></> : null}</span>
           </button>
         ))}
       </nav>
@@ -67,10 +67,11 @@ function Onboarding() {
   return (
     <div className="page page-wallet">
       <header className="top">
-        <h1>{t("app.title")}</h1>
+        <h1><Logo /></h1>
         <LangSwitch />
       </header>
       <main>
+        <p className="lead">{t("onb.lead")}</p>
         {(["yours", "public", "choice"] as const).map((k) => (
           <Card key={k} title={t(`onb.${k}.title`)}>
             <p>{t(`onb.${k}.text`)}</p>
@@ -109,7 +110,7 @@ function Pair({ onBack }: { onBack: () => void }) {
   return (
     <div className="page page-wallet">
       <header className="top">
-        <h1>{t("pair.title")}</h1>
+        <h1><Mark />{t("pair.title")}</h1>
         <button type="button" className="btn" onClick={onBack}>{t("common.back")}</button>
       </header>
       <main>

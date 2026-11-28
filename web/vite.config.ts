@@ -9,7 +9,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: "script",
-      includeAssets: ["icon.svg", "icon-192.png", "icon-512.png"],
+      includeAssets: ["icon.svg", "favicon.ico", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "brand/*.svg"],
       manifest: {
         name: "Vouch",
         short_name: "Vouch",
@@ -18,8 +18,8 @@ export default defineConfig({
         start_url: "/wallet",
         scope: "/",
         display: "standalone",
-        background_color: "#14213d",
-        theme_color: "#14213d",
+        background_color: "#0e0f12",
+        theme_color: "#f6f4ef",
         icons: [
           { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
@@ -27,7 +27,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
         navigateFallback: "/index.html",
         // /q/<code> must reach the server even when the app is installed: it counts the scan and redirects
         navigateFallbackDenylist: [/^\/v1\//, /^\/mqtt/, /^\/_tunnel/, /^\/q\//],

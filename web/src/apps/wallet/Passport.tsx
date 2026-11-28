@@ -7,7 +7,7 @@ import { applyHolders, parseHolderCard } from "../../core/holder";
 import { parsePacket, TYPE_BADGE } from "../../core/packet";
 import { wbgt } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
-import { Banner, Card, Status } from "../../ui/ui";
+import { Banner, Card, Seal, Status } from "../../ui/ui";
 import { verifyInWorker } from "../verify/client";
 import { DayCard } from "../verify/DayCard";
 import { useSimulated } from "../verify/labels";
@@ -107,8 +107,8 @@ function DayRowCard({ day, open, onToggle }: { day: DayRow; open: boolean; onTog
           <strong>{date(day.t_start)}</strong> <span className="muted">{time(day.t_start)}–{time(day.t_end)} · {day.decl.site_code}</span>
         </span>
         {day.status === "closing" ? <Status tone="grey">{t("passport.closing")}</Status> : null}
-        {day.status === "sealed" ? <Status tone="green">{t("passport.sealed", { tsa: day.tsa.map((x) => t(`tsa.${x.tsa}`)).join(", ") })}</Status> : null}
-        {day.status === "sealed_no_tsa" ? <Status tone="yellow">{t("passport.no_tsa")}</Status> : null}
+        {day.status === "sealed" ? <Seal>{t("passport.sealed", { tsa: day.tsa.map((x) => t(`tsa.${x.tsa}`)).join(", ") })}</Seal> : null}
+        {day.status === "sealed_no_tsa" ? <Seal none>{t("passport.no_tsa")}</Seal> : null}
       </button>
       {s ? (
         <dl className="facts">

@@ -59,3 +59,39 @@ export function Term({ label, help }: { label: string; help: string }) {
     </details>
   );
 }
+
+/** The mark before a page title: decoration, the title itself names the page. */
+export function Mark({ light }: { light?: boolean }) {
+  return <img className="brand-mark" src={light ? "/brand/vouch-mark-white.svg" : "/brand/vouch-mark.svg"} alt="" aria-hidden="true" />;
+}
+
+/** The full logo. It is the page's name where there is no other heading. */
+export function Logo() {
+  return <img className="brand-logo" src="/brand/vouch-logo.svg" alt="Vouch" />;
+}
+
+/** "Live, now": the ember dot, and the only place ember is used outside the logo (DESIGN.md). */
+export function Live({ label }: { label?: string }) {
+  return <span className="live" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} />;
+}
+
+/** The seal of a day: a stamp when it has an outside timestamp, a dashed outline when it does not. */
+export function Seal({ children, none }: { children: ReactNode; none?: boolean }) {
+  return <span className={none ? "seal seal-none" : "seal"}>{children}</span>;
+}
+
+const ICONS = {
+  today: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
+  history: <><path d="M5 6.5h14M5 12h14M5 17.5h9" /></>,
+  share: <><path d="M12 15V4.5M7.5 8.5 12 4l4.5 4.5" /><path d="M5 13.5v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></>,
+  settings: <><path d="M4.5 7.5h9M17.5 7.5h2M4.5 16.5h2M10.5 16.5h9" /><circle cx="15.5" cy="7.5" r="2" /><circle cx="8.5" cy="16.5" r="2" /></>,
+} as const;
+
+/** One stroke weight, one size, drawn here: no icon font and no emoji. */
+export function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {ICONS[name]}
+    </svg>
+  );
+}

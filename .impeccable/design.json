@@ -1,0 +1,330 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-28T09:36:38+00:00",
+  "title": "Design System: Vouch",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "primary",
+        "displayName": "Ink",
+        "canonical": "#0e0f12",
+        "tonalRamp": [
+          "oklch(15% 0.006 265)",
+          "oklch(27% 0.006 265)",
+          "oklch(39% 0.006 265)",
+          "oklch(51% 0.006 265)",
+          "oklch(63% 0.006 265)",
+          "oklch(75% 0.006 265)",
+          "oklch(87% 0.006 265)",
+          "oklch(95% 0.006 265)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f6f4ef",
+        "tonalRamp": [
+          "oklch(15% 0.008 90)",
+          "oklch(27% 0.008 90)",
+          "oklch(39% 0.008 90)",
+          "oklch(51% 0.008 90)",
+          "oklch(63% 0.008 90)",
+          "oklch(75% 0.008 90)",
+          "oklch(87% 0.008 90)",
+          "oklch(95% 0.008 90)"
+        ]
+      },
+      "ember": {
+        "role": "secondary",
+        "displayName": "Ember",
+        "canonical": "#ff5a1f",
+        "tonalRamp": [
+          "oklch(15% 0.2 40)",
+          "oklch(27% 0.2 40)",
+          "oklch(39% 0.2 40)",
+          "oklch(51% 0.2 40)",
+          "oklch(63% 0.2 40)",
+          "oklch(75% 0.2 40)",
+          "oklch(87% 0.2 40)",
+          "oklch(95% 0.2 40)"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Confirmed Green",
+        "canonical": "#1b6b3a",
+        "tonalRamp": [
+          "oklch(15% 0.11 152)",
+          "oklch(27% 0.11 152)",
+          "oklch(39% 0.11 152)",
+          "oklch(51% 0.11 152)",
+          "oklch(63% 0.11 152)",
+          "oklch(75% 0.11 152)",
+          "oklch(87% 0.11 152)",
+          "oklch(95% 0.11 152)"
+        ]
+      },
+      "caution": {
+        "role": "tertiary",
+        "displayName": "Caution Yellow",
+        "canonical": "#f2c200",
+        "tonalRamp": [
+          "oklch(15% 0.17 95)",
+          "oklch(27% 0.17 95)",
+          "oklch(39% 0.17 95)",
+          "oklch(51% 0.17 95)",
+          "oklch(63% 0.17 95)",
+          "oklch(75% 0.17 95)",
+          "oklch(87% 0.17 95)",
+          "oklch(95% 0.17 95)"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Notice Orange",
+        "canonical": "#b4500a",
+        "tonalRamp": [
+          "oklch(15% 0.15 52)",
+          "oklch(27% 0.15 52)",
+          "oklch(39% 0.15 52)",
+          "oklch(51% 0.15 52)",
+          "oklch(63% 0.15 52)",
+          "oklch(75% 0.15 52)",
+          "oklch(87% 0.15 52)",
+          "oklch(95% 0.15 52)"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Alarm Red",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "oklch(15% 0.18 28)",
+          "oklch(27% 0.18 28)",
+          "oklch(39% 0.18 28)",
+          "oklch(51% 0.18 28)",
+          "oklch(63% 0.18 28)",
+          "oklch(75% 0.18 28)",
+          "oklch(87% 0.18 28)",
+          "oklch(95% 0.18 28)"
+        ]
+      },
+      "nodata": {
+        "role": "neutral",
+        "displayName": "No-data Grey",
+        "canonical": "#5f5e59",
+        "tonalRamp": [
+          "oklch(15% 0.006 95)",
+          "oklch(27% 0.006 95)",
+          "oklch(39% 0.006 95)",
+          "oklch(51% 0.006 95)",
+          "oklch(63% 0.006 95)",
+          "oklch(75% 0.006 95)",
+          "oklch(87% 0.006 95)",
+          "oklch(95% 0.006 95)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The one reading of a screen: the dose, the WBGT."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The title of a page, after the mark."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The lead sentence; the name of a day in a verdict."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Everything that is read. 17 px, lines of 68 to 75 characters."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase name of a field or section, in Soft Ink."
+      },
+      "evidence": {
+        "displayName": "Evidence",
+        "purpose": "Hashes, ids, bytes, exact times."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "State changes only: hover, the dose bar, the live dot."
+      },
+      {
+        "name": "fast",
+        "value": "160ms",
+        "purpose": "Every transition. Nothing is choreographed."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stage",
+        "value": "1100px"
+      },
+      {
+        "name": "board",
+        "value": "800px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action of a screen. Ink does.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Започни смяна</button>",
+      "css": ".ds-btn{min-height:44px;padding:8px 16px;border-radius:4px;border:1.5px solid var(--ink,#0e0f12);background:transparent;color:var(--ink,#0e0f12);font:600 17px Inter,system-ui,sans-serif;cursor:pointer;transition:background 160ms cubic-bezier(.22,1,.36,1)}.ds-btn:hover{background:#ece9e1}.ds-btn:focus-visible{outline:3px solid #0e0f12;outline-offset:2px}.ds-btn-primary{background:#0e0f12;color:#f6f4ef}.ds-btn-primary:hover{background:#2a2b30}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "An offer beside the primary action. An outline offers.",
+      "html": "<button class=\"ds-btn\">Покажи QR</button>",
+      "css": ".ds-btn{min-height:44px;padding:8px 16px;border-radius:4px;border:1.5px solid #0e0f12;background:transparent;color:#0e0f12;font:600 17px Inter,system-ui,sans-serif;cursor:pointer}.ds-btn:hover{background:#ece9e1}.ds-btn:focus-visible{outline:3px solid #0e0f12;outline-offset:2px}"
+    },
+    {
+      "name": "Segmented Choice",
+      "kind": "chip",
+      "refersTo": "button-secondary",
+      "description": "Two to four options of one decision, as one control.",
+      "html": "<div class=\"ds-seg\"><button>Тихо · 68 dB</button><button class=\"ds-on\">Строеж · 88 dB</button><button>Къртач · 101 dB</button></div>",
+      "css": ".ds-seg{display:inline-flex}.ds-seg button{min-height:44px;padding:5px 15px;border:1.5px solid #0e0f12;background:transparent;color:#0e0f12;font:400 17px Inter,system-ui,sans-serif;margin-left:-1.5px;cursor:pointer}.ds-seg button:first-child{border-radius:4px 0 0 4px;margin-left:0}.ds-seg button:last-child{border-radius:0 4px 4px 0}.ds-seg button:hover{background:#ece9e1}.ds-seg .ds-on,.ds-seg .ds-on:hover{background:#0e0f12;color:#f6f4ef;font-weight:650}"
+    },
+    {
+      "name": "Status Tag",
+      "kind": "chip",
+      "refersTo": "status-danger",
+      "description": "Colour + icon + word. The loudest thing on a screen.",
+      "html": "<span class=\"ds-status ds-ok\">✓ НОРМАЛНО</span> <span class=\"ds-status ds-caution\">! ВНИМАНИЕ</span> <span class=\"ds-status ds-danger\">✕ РАБОТА И ПОЧИВКА</span> <span class=\"ds-status ds-stop\">■ СТОП</span> <span class=\"ds-status ds-nodata\">— НЯМА ДАННИ</span>",
+      "css": ".ds-status{display:inline-flex;gap:.4em;padding:2px 9px;border-radius:3px;font:700 16px Inter,system-ui,sans-serif;color:#fff}.ds-ok{background:#1b6b3a}.ds-caution{background:#f2c200;color:#0e0f12}.ds-danger{background:#b3261e}.ds-stop{background:#0e0f12}.ds-nodata{background:#5f5e59}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Label above, square field on Sheet.",
+      "html": "<label class=\"ds-field\">Три имена от личната карта<input type=\"text\"></label>",
+      "css": ".ds-field{display:block;font:600 15px Inter,system-ui,sans-serif;color:#0e0f12}.ds-field input{display:block;width:100%;min-height:44px;margin-top:4px;padding:7px 10px;border:1.5px solid #8a877f;border-radius:4px;background:#fcfbf8;font:400 17px Inter,system-ui,sans-serif;color:#0e0f12}.ds-field input:focus-visible{border-color:#0e0f12;outline:3px solid #0e0f12;outline-offset:2px}"
+    },
+    {
+      "name": "Section",
+      "kind": "card",
+      "refersTo": "verdict",
+      "description": "A ruled block with a field label. There are no cards.",
+      "html": "<section class=\"ds-section\"><h2>Връзка с устройствата</h2><p>Значка: последен запис преди 4 s</p></section>",
+      "css": ".ds-section{border-top:1px solid #0e0f12;padding:12px 0 8px;font:400 17px/1.5 Inter,system-ui,sans-serif;color:#0e0f12}.ds-section h2{margin:0 0 8px;font:650 12px/1.3 Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#55544f}.ds-section p{margin:0}"
+    },
+    {
+      "name": "Verdict",
+      "kind": "card",
+      "refersTo": "verdict",
+      "description": "A day's verdict: a document within the page, framed in its status colour.",
+      "html": "<section class=\"ds-verdict\"><header><h3>28.11.26 г.</h3><span class=\"ds-tag\">✓ ПОТВЪРДЕН</span></header><p>Печат: 28.11.26 г., 9:34:54 UTC, FreeTSA</p></section>",
+      "css": ".ds-verdict{border:2px solid #1b6b3a;border-radius:8px;background:#fcfbf8;padding:16px;font:600 17px/1.5 Inter,system-ui,sans-serif;color:#0e0f12}.ds-verdict header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.ds-verdict h3{margin:0;font:700 21px/1.2 'Inter Tight',Inter,system-ui,sans-serif}.ds-tag{background:#1b6b3a;color:#fff;border-radius:3px;padding:5px 12px;font:700 18px 'Inter Tight',Inter,system-ui,sans-serif}.ds-verdict p{margin:8px 0 0}"
+    },
+    {
+      "name": "Seal",
+      "kind": "custom",
+      "refersTo": "seal",
+      "description": "The stamp on a day with an outside timestamp; dashed when there is none.",
+      "html": "<span class=\"ds-seal\">Печат ✓ FreeTSA</span> <span class=\"ds-seal ds-seal-none\">Без печат</span>",
+      "css": ".ds-seal{display:inline-block;border:1.5px solid #0e0f12;border-radius:2px;padding:1px 7px;font:700 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;text-transform:uppercase;color:#0e0f12;transform:rotate(-1.5deg)}.ds-seal-none{border-style:dashed;border-color:#8a877f;color:#55544f;transform:none}"
+    },
+    {
+      "name": "Live dot",
+      "kind": "custom",
+      "description": "Ember: live, now. The only use of the accent.",
+      "html": "<span class=\"ds-live\"></span> <span style=\"font:600 17px Inter,system-ui,sans-serif;color:#0e0f12\">Смяната тече</span>",
+      "css": ".ds-live{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:#ff5a1f;animation:ds-live 1.8s cubic-bezier(.22,1,.36,1) infinite}@keyframes ds-live{0%,100%{opacity:1}50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.ds-live{animation:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Protocol",
+    "overview": "Every screen of Vouch is a page of a signed measurement protocol: paper, ink, thin rules, labelled fields, a stamp where something was sealed. The product's whole claim is that a number can be trusted years later, so the interface looks like the thing people already trust for that: a record filled in at the time, in a fixed form, with nothing decorative on it. PRODUCT.md calls the personality \"Evidence: strict, calm, credible\"; The Protocol is how that looks.\n\nThe system is flat and typographic. Structure comes from rules and labels, not from boxes: a section is a black hairline with a small uppercase label under it, like a field group on a form. A frame is used only where the content is itself a document inside the page: a verdict about a day, a record of 130 bytes, the screen of another device. Colour is almost absent. The page is Paper, the writing is Ink, and the only strong colours are the statuses, because the status is the one thing a worker must read in a glance in the sun and a juror must read from the back of a hall.\n\nIt rejects, by name, what PRODUCT.md rejects: the crypto look (dark background, neon green, padlocks), the SaaS landing template (hero metrics, gradient text, identical feature cards), pastel wellness-app friendliness, and any wizard that fakes progress. It also rejects the purple \"demo\" banner and the emoji-as-icon habits of generated interfaces.",
+    "keyCharacteristics": [
+      "Paper and ink. Two neutrals do the work of twenty.",
+      "Rules and labels instead of cards. Frames only for documents within the page.",
+      "Square shapes: 4 px on controls, 8 px on sheets, no pills.",
+      "One accent with one meaning: Ember is \"live, now\".",
+      "Statuses are the loudest thing on any screen, and always colour + icon + word.",
+      "Evidence (hashes, ids, bytes, times) is set in mono and never abbreviated without a mark.",
+      "Plain words first; the technical layer (\"под капака\") is one tap away, on a recessed surface."
+    ],
+    "rules": [
+      {
+        "name": "The Ember Rule",
+        "body": "Ember means \"live, now\" and nothing else. It is never a button, never a link, never a status, never a decoration. If nothing is happening at this moment, there is no ember on the screen.",
+        "section": "colors"
+      },
+      {
+        "name": "The Status Monopoly Rule",
+        "body": "Green, yellow, orange and red belong to statuses. A chart line, a heading or an illustration may not use them. The byte view's field tints are the one exception, they only group, and its legend names every field.",
+        "section": "colors"
+      },
+      {
+        "name": "The Specimen Rule",
+        "body": "Demo mode has no colour of its own. It is marked like a specimen document: hatched paper, an ink border, the words \"ДЕМО: 1 минута = 1 час\". Never purple.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cyrillic Tracking Rule",
+        "body": "Headings in Cyrillic are never tracked tighter than -0.018em, and carry a little extra word space. The wordmark's -4.5% is for the five Latin letters of \"vouch\" only.",
+        "section": "typography"
+      },
+      {
+        "name": "The Evidence Rule",
+        "body": "If a value proves something, it is in mono and complete, or shortened with a visible \"…\". A value that is only described (\"a long code\") is not evidence.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Reading Rule",
+        "body": "A screen has at most one Display number. If two numbers compete, one of them is a fact, not a reading.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Paper Rule",
+        "body": "Nothing floats. No box-shadow, no blur, no glass. A thing that must stand apart gets a frame or a rule.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Two Rules Rule",
+        "body": "A 2 px Ink rule means \"this is a head or a verdict\". Everything else is 1 px. A coloured rule appears only as the full frame of a verdict in its status colour; never as a stripe on one side.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do build every screen from Paper (#f6f4ef), Ink (#0e0f12), the neutrals and the statuses. Take every value from `web/src/tokens.css`.",
+      "Do show every status as colour + icon + word, and \"no data\" as grey, never as a good value.",
+      "Do use the Ember dot only where something is happening at this moment.",
+      "Do separate with rules and labels first; reach for a frame only when the content is a document within the page.",
+      "Do write a plain sentence first and put the technical term second, in brackets or under \"Под капака\".",
+      "Do set proofs (hashes, ids, record numbers, exact times) in mono, complete or visibly shortened.",
+      "Do say the limits where they apply: demo mode, simulators, what is declared and not proven.",
+      "Do keep targets at 44 px or more and text contrast at 4.5:1 or more; the projector view scales its type with the width of the screen.",
+      "Do address the worker and the presenter as \"ти\", the doctor and the employer as \"вие\", and use one word for one thing: запис, ден, печат, отпечатък, жега, шум, доза, смяна, история."
+    ],
+    "donts": [
+      "Don't use the crypto and security clichés: dark background with neon green, padlock icons, \"blockchain\" glow.",
+      "Don't use SaaS landing templates: hero metrics, gradient text, identical feature cards.",
+      "Don't build a wizard that fakes progress. Every step shown as done must be done in the real system.",
+      "Don't drift into medical-app pastel friendliness. This is evidence for a claim, not a wellness tracker.",
+      "Don't use Ember for a button, a link, a heading or a status, and don't use purple or blue anywhere.",
+      "Don't add box-shadows, blurs, gradients (the demo hatch is the one pattern), or rounded pills.",
+      "Don't use `border-left` or `border-right` wider than 1 px as a coloured stripe. A verdict gets a full frame.",
+      "Don't use emoji or symbol characters as icons for navigation. Icons are drawn, one stroke weight. The four status glyphs (✓ ! ✕ ■) are text and are the exception.",
+      "Don't put a second Display number on a screen, or two primary buttons.",
+      "Don't write em dashes in new copy, exclamation marks, or \"просто\", \"лесно\", \"мощен\". The three board strings quoted by SPEC §9.5 keep their dash.",
+      "Don't stretch, recolour or redraw the logo; the files in `docs/brand/vouch-logo/` are the only source."
+    ]
+  }
+}
