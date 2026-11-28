@@ -373,3 +373,55 @@
 .pt-cover-three { list-style: none; margin: 0; padding: 1.1em 0 1.1em; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2em; border-top: max(2px, 0.12em) solid var(--fg); }
 .pt-cover-three li { display: flex; flex-direction: column; gap: 0.25em; }
 .pt-cover-three b { font-family: var(--font-display); font-size: 2em; font-weight: 720; letter-spacing: -0.012em; line-height: 1.1; }
+
+/* ---- 6 · what runs between the parts: the protocol over the arrow, what it carries under it ---- */
+.pt-flow-lane { grid-template-columns: 15em minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); }
+.pt-flow-name b { font-size: 1.6em; }
+.pt-fnode { padding: 0 0.3em 0 1.1em; gap: 0.9em; }
+.pt-fnode b { font-size: 1.5em; }
+.pt-fnode small { font-size: 1.1em; }
+.pt-icon { width: 4.2em; height: 4.2em; }
+.pt-link { align-self: center; width: 10.5em; display: grid; gap: 0.45em; justify-items: center; text-align: center; }
+.pt-link b { font-family: var(--font-mono); font-size: 1.05em; font-weight: 700; white-space: nowrap; }
+.pt-link small { font-size: 1em; line-height: 1.2; color: var(--ink-soft); white-space: nowrap; }
+.pt-link .pt-arrow { width: 100%; margin: 0; }
+.pt-link .pt-arrow i { --run: 9em; }
+
+/* ---- the record, byte by byte: the widths on the bar are the real proportions ---- */
+.pt-pkt { display: flex; height: 5em; margin-top: 1.5em; border: max(2px, 0.1em) solid var(--ink); border-radius: 0.4em; overflow: hidden; }
+.pt-pkt > div { flex: 0 0 0; min-width: 0; border-left: max(1.5px, 0.08em) solid var(--ink); display: flex; flex-direction: column; justify-content: center; padding: 0 0.8em; transform-origin: 0 50%; overflow: hidden; white-space: nowrap; }
+.pt-pkt > div:first-child { border-left: 0; }
+.pt-pkt > div:empty { padding: 0; }
+.pt-pkt b { font-family: var(--font-display); font-size: 1.45em; font-weight: 740; letter-spacing: -0.012em; line-height: 1.15; }
+.pt-pkt small { font-family: var(--font-mono); font-size: 0.95em; }
+.pt-ruler { position: relative; height: 1.5em; margin-top: 0.3em; font-family: var(--font-mono); font-size: 0.9em; color: var(--ink-soft); }
+.pt-ruler span { position: absolute; transform: translateX(-50%); }
+.pt-ruler span:first-child { transform: none; }
+.pt-ruler span:last-child { transform: translateX(-100%); }
+.pt-hex { font-family: var(--font-mono); font-size: 0.86em; line-height: 1.75; margin-top: 0.5em; overflow-wrap: anywhere; }
+.pt-hex i { font-style: normal; padding: 0 0.17em; }
+.pt-bytes { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(4, auto); gap: 0 3em; margin-top: 0.9em; }
+.pt-bytes > div { display: grid; grid-template-columns: 19em 1fr; gap: 1em; align-items: baseline; padding: 0.45em 0; border-top: max(1px, 0.05em) solid var(--rule); }
+.pt-bytes dt { font-size: 1.2em; font-weight: 650; line-height: 1.25; }
+.pt-bytes dt .mono { color: var(--ink-soft); font-weight: 400; }
+.pt-bytes dd { font-size: 1.15em; line-height: 1.25; }
+.pt-bytes .swatch { width: 0.9em; height: 0.9em; }
+
+/* ---- the stack, by where the code runs ---- */
+.pt-stack { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.3em; margin-top: 1.6em; flex: 1; min-height: 0; margin-bottom: 1.1em; }
+.pt-layer { background: var(--sheet); border: max(1.5px, 0.08em) solid var(--ink); border-radius: 0.5em; overflow: hidden; display: flex; flex-direction: column; }
+.pt-layer h2 { background: var(--ink); color: var(--paper); padding: 0.5em 0.85em 0.55em; font-family: var(--font-display); font-size: 1.7em; font-weight: 740; letter-spacing: -0.018em; line-height: 1.1; }
+.pt-layer h2 small { display: block; font-family: var(--font-body); font-size: 0.5em; font-weight: 650; text-transform: uppercase; letter-spacing: var(--track-label); color: var(--ink-faint); margin-top: 0.3em; }
+.pt-layer ul { padding: 0.2em 1.1em 0.6em; }
+.pt-layer li { padding: 0.62em 0; border-top: max(1px, 0.05em) solid var(--rule); }
+.pt-layer li:first-child { border-top: 0; }
+.pt-layer li b { display: block; font-family: var(--font-mono); font-size: 1.12em; font-weight: 700; line-height: 1.25; }
+.pt-layer li span { display: block; font-size: 1.1em; line-height: 1.25; color: var(--ink-soft); margin-top: 0.12em; }
+
+/* ---- where a number comes from, said beside the number ---- */
+.pt-from { display: block; font-family: var(--font-mono); font-weight: 400; letter-spacing: 0; color: var(--soft); }
+p.pt-from { font-size: 1.3em; margin-top: 0.5em; }
+.pt-sq-l .pt-from { font-size: 1.15em; color: var(--ink-soft); margin-top: 0.5em; }
+.pt-firms .pt-from { font-size: 0.8em; margin-top: 0.25em; }
+.pt-big .pt-from { font-size: 0.55em; margin-top: 0.4em; }
+.pt-fact .pt-from { display: inline; margin-left: auto; padding-left: 1em; font-size: 0.75em; white-space: nowrap; }

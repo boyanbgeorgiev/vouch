@@ -80,10 +80,34 @@ const ICONS = {
   check: <><rect x="6" y="8" width="36" height="30" rx="3" /><path d="M6 16h36M16 27l5 5 10-10" /></>,
 } as const;
 
-const FLOW: { name: string; who: string; cls: string; nodes: [keyof typeof ICONS, string, string][] }[] = [
-  { name: "Обектът", who: "публичен", cls: "", nodes: [["ball", "Черна топка", "мери жегата: WBGT"], ["server", "Сървър на обекта", "само това държи фирмата"], ["board", "Табло", "кой екип да почива"]] },
-  { name: "Тялото", who: "твое", cls: "pt-flow-body", nodes: [["badge", "Значка", "мери шума, не записва звук"], ["relay", "Реле на синдиката", "трие след доставка"], ["phone", "Портфейл", "телефонът на работника"]] },
-  { name: "Доказателството", who: "оцелява", cls: "pt-flow-proof", nodes: [["hash", "Отпечатък на деня", "32 байта"], ["stamp", "Времеви печат", "B-Trust, БОРИКА"], ["check", "Проверка", "в браузъра на лекаря"]] },
+/** A lane of the system: its three parts, and what runs between each two of them (the protocol, and what it carries). */
+const FLOW: { name: string; who: string; cls: string; nodes: [keyof typeof ICONS, string, string][]; links: [string, string][] }[] = [
+  { name: "Обектът", who: "публичен", cls: "", nodes: [["ball", "Черна топка", "мери жегата: WBGT"], ["server", "Сървър на обекта", "само това държи фирмата"], ["board", "Табло", "кой екип да почива"]], links: [["MQTT · WSS", "подписани 130 B"], ["HTTPS", "пита на 2 s"]] },
+  { name: "Тялото", who: "твое", cls: "pt-flow-body", nodes: [["badge", "Значка", "мери шума, не записва звук"], ["relay", "Реле на синдиката", "трие след доставка"], ["phone", "Портфейл", "проверява всеки подпис"]], links: [["MQTT · WSS", "подписани 130 B"], ["HTTPS", "пита на 5 s"]] },
+  { name: "Доказателството", who: "оцелява", cls: "pt-flow-proof", nodes: [["hash", "Отпечатък на деня", "смята го телефонът"], ["stamp", "Времеви печат", "B-Trust, БОРИКА"], ["check", "Проверка", "в браузъра на лекаря"]], links: [["RFC 3161", "само 32 байта"], ["QR код", "ключът е след #"]] },
+];
+
+/** The test record B1 of spec/vectors.json: a badge at 94 dB(A), linked to the station's record of the same moment. */
+const B1 = "0102ab7576fc3cbd36880100000020a60a6b0000bc420000cb4200002041000000002297ca736bdfb90c349145b5aa02f2ab47658b86cadeaa9b7aecc0379a13298aa4207757c3ba4e1a929a1ee34ae831951bb313302fe3e3430741c435c39d103f79ffff68356ac31055b36f9b207de4993d414c1fcc188bc7a1cb13d1e3a3b50f";
+const BYTES = B1.match(/../g)!;
+/** D-01 (SPEC §4.1): offset, size, the field, what it holds in B1, and its name on the bar where there is room for one */
+const FIELDS: [number, number, string, string, string?][] = [
+  [0, 1, "версия", "1"],
+  [1, 1, "вид устройство", "2 = значка"],
+  [2, 8, "номер на устройството", "началото на публичния ключ"],
+  [10, 4, "брояч", "само расте: липсващ запис се вижда"],
+  [14, 4, "час", "28.11.2026, 10:00:00 UTC"],
+  [18, 16, "четири измервания", "94,0 dB(A) · макс. 101,5 · 10 s · 0 %", "4 измервания"],
+  [34, 32, "отпечатък на записа на станцията", "SHA-256: шумът е вързан към жегата", "отпечатък на станцията"],
+  [66, 64, "подпис", "Ed25519 върху байтове 0–65", "подпис на устройството"],
+];
+
+/** What the system is built with, by where the code runs. Every name is in the repository. */
+const STACK: { name: string; where: string; items: [string, string][] }[] = [
+  { name: "Устройства", where: "фърмуер", items: [["ESP32", "WROOM-32 за станцията, S3 за значката"], ["C++ · PlatformIO · FreeRTOS", "един код, два профила"], ["Monocypher", "Ed25519 в чипа; ключът стои в NVS"], ["Микрофон · АЦП 48 kHz", "A-тегло и ниво, смятани в уреда"], ["DS18B20 ×2 · DHT22", "глобус, мокър термометър, въздух"]] },
+  { name: "Транспорт", where: "между частите", items: [["MQTT през WSS :443", "Mosquitto, QoS 1, права по устройство"], ["HTTPS", "всичко от браузъра; резервен път за уредите"], ["Партиди до 32 записа", "опашка в уреда, ако няма мрежа"], ["Сертификат от 130 B", "издателят заверява ключа на уреда"]] },
+  { name: "Сървър", where: "един процес", items: [["Python · FastAPI", "обект, реле и регистър"], ["3 × SQLite", "три отделни файла: фалитът трие един"], ["aiomqtt", "приема записите от брокера"], ["RFC 3161 клиент", "B-Trust, после FreeTSA и DigiCert"]] },
+  { name: "Телефон и браузър", where: "без инсталация", items: [["TypeScript · React · Vite", "портфейл, табло, проверка"], ["PWA · IndexedDB", "работи без мрежа; данните са в телефона"], ["noble: curves, hashes, ciphers", "Ed25519, SHA-256, XChaCha20-Poly1305"], ["pkijs · Web Worker", "печатът се проверява в браузъра"]] },
 ];
 
 export const SLIDES: SlideDef[] = [
@@ -92,7 +116,7 @@ export const SLIDES: SlideDef[] = [
     tone: "ink",
     sec: "LiberHack Ed. 2",
     title: "Vouch",
-    secs: 10,
+    secs: 8,
     cue: "Ключодържателите са раздадени преди началото. Топката и значката са на масата.",
     say: ["Добър ден. Ние сме Vouch: доказателство за шума и жегата, в които работиш. Ключодържателят пред вас води към живата платформа. Сканирайте го."],
     // The cover says what the product is before anyone speaks. The three sentences of the slogan are the
@@ -123,7 +147,7 @@ export const SLIDES: SlideDef[] = [
     id: "worker",
     sec: "Проблемът · човекът",
     title: "Иван е на 25 и държи къртач.",
-    secs: 32,
+    secs: 30,
     say: [
       "Това е Иван. На 25 хваща къртача. Къртачът е 94 децибела. Европейската директива за шума на работа слага граница: 85 децибела за осем часа, а над нея антифоните са задължителни. При 94 децибела Иван стига тази граница за един час.",
       "Той кърти двайсет години. На 50 вече не чува и трябва да докаже на какво е бил изложен. Фирмата мери шума само ако сама прецени, че трябва. И за разлика от раковите вещества, няма правило да пази измерванията десетилетия. Ако изобщо ги е имало, били са при фирмата. А фирмата отдавна я няма.",
@@ -165,10 +189,10 @@ export const SLIDES: SlideDef[] = [
     tone: "ink",
     sec: "Проблемът · доказателството изчезва",
     title: "Признати професионални болести в България за 2024 г.: 11",
-    secs: 20,
+    secs: 18,
     say: [
-      "Това не е рядък случай. През 2019 година в България е закрито почти всяко трето предприятие, най-високият дял в Европейския съюз.",
-      "А за цялата 2024 година в страната са признати единайсет случая на професионална болест. Във Франция са над петдесет хиляди. Българите не са по-здрави. Липсва доказателството.",
+      "Това не е рядък случай. През 2019 година, по Евростат, в България е закрито почти всяко трето предприятие, най-високият дял в Европейския съюз.",
+      "А за цялата 2024 година, по данни на НОИ, в страната са признати само единайсет случая на професионална болест. Във Франция са над петдесет хиляди. Българите не са по-здрави: липсва доказателството.",
     ],
     src: "НОИ, 2009–2024. Франция: годишен доклад за 2024 г. (около 90 % мускулно-скелетни). Евростат: закрити предприятия, всички сектори, средно за ЕС 8,3 %. „Около 400 пъти“ е наша сметка; квадратите са в този мащаб.",
     body: () => (
@@ -178,6 +202,7 @@ export const SLIDES: SlideDef[] = [
             <span className="pt-label an">България · 2024</span>
             <p className="pt-fig pt-fig-xl pt-ember an" style={i(1)}><Count to={11} ms={700} /></p>
             <p className="pt-cap an" style={i(2)}>признати професионални болести в цялата страна</p>
+            <p className="pt-from an" style={i(2)}>НОИ, 2024</p>
           </div>
           <div className="pt-squares">
             <i className="pt-sq-s an-pop" style={i(3)} />
@@ -185,13 +210,14 @@ export const SLIDES: SlideDef[] = [
               <span className="pt-label">Франция · 2024</span>
               <b><Count to={50598} ms={1400} delay={1100} /></b>
               <p>На глава от населението: около 400 пъти повече.</p>
+              <span className="pt-from">годишен доклад за Франция, 2024</span>
             </div>
           </div>
         </div>
         <div className="pt-firms an" style={i(9)}>
           <div className="pt-firms-row">{Array.from({ length: 10 }, (_, n) => <i key={n} className={n >= 7 ? "pt-off" : undefined} style={i(n - 7)} />)}</div>
           <b>29,5 %</b>
-          <p>от фирмите в България са закрити само за 2019 г. Най-много в ЕС.</p>
+          <p>от фирмите в България са закрити само за 2019 г. Най-много в ЕС.<span className="pt-from">Евростат</span></p>
         </div>
       </>
     ),
@@ -201,8 +227,8 @@ export const SLIDES: SlideDef[] = [
     tone: "ember",
     sec: "Проблемът · жегата",
     title: "Опасната жега не идва само с червения код.",
-    secs: 15,
-    say: ["Същото е с жегата. Девет от десет излагания на опасна жега на работа са извън горещите вълни, когато никой не спира работата. Обикновеният термометър не показва риска. А обща максимална температура за работа в Европейския съюз няма."],
+    secs: 12,
+    say: ["Същото е с жегата. По данни на Международната организация на труда девет от десет излагания на опасна жега на работа са извън горещите вълни, а само при тях има строги мерки. Обща максимална температура за работа в Европейския съюз все още няма."],
     src: "МОТ, 2024: излагане на прекомерна жега извън горещите вълни. ISGlobal / Nature Medicine: лято 2024 г., цялото население на България, не само работещите.",
     body: () => (
       <>
@@ -211,8 +237,8 @@ export const SLIDES: SlideDef[] = [
         <div className="pt-heat">
           <p className="pt-fig an" style={i(8)}><Count to={9} ms={900} delay={300} /><small>от 10</small></p>
           <div className="an" style={i(10)}>
-            <p className="pt-big">излагания на опасна жега на работа са <b>извън</b> горещите вълни.</p>
-            <p className="pt-fact"><b>530 на милион</b>смъртни случая от жега в България, лято 2024</p>
+            <p className="pt-big">излагания на опасна жега на работа са <b>извън</b> горещите вълни.<span className="pt-from">МОТ, 2024</span></p>
+            <p className="pt-fact"><b>530 на милион</b>смъртни случая от жега в България, лято 2024<span className="pt-from">Nature Medicine</span></p>
             <p className="pt-fact"><b>0</b>общи правила в ЕС за максимална температура на работа</p>
           </div>
         </div>
@@ -223,7 +249,7 @@ export const SLIDES: SlideDef[] = [
     id: "two",
     sec: "Решението",
     title: "Една станция. Една значка. Две ползи.",
-    secs: 20,
+    secs: 18,
     say: [
       "Vouch прави две неща. Днес, по време на смяната: станцията мери истинската жега и таблото казва кой екип да почива, а значката показва на работника шума, който поема.",
       "И за след двайсет години: всеки ден става подписан запис, който е в неговия телефон и който лекар може да провери сам.",
@@ -265,22 +291,28 @@ export const SLIDES: SlideDef[] = [
     secs: 25,
     cue: "Вдигни Черната топка, после значката. Сочи реда на слайда, за който говориш.",
     say: [
-      "Това е Черната топка: черен глобус, мокър термометър, температура и влажност. Стои на обекта и данните ѝ са публични.",
-      "Това е значката: микрофон на рамото. Не записва звук, само числа. Те са лични и минават през реле при синдиката право към телефона на работника. Всяко устройство подписва записите си със собствен ключ.",
+      "Това е Черната топка: черен глобус и мокър термометър, които мерят жегата. Стои на обекта и данните ѝ са публични.",
+      "Това е значката: микрофон на рамото. Не записва звук, само стойности. Те са лични, затова не минават през фирмата. Значката ги праща по MQTT към реле при синдиката. Телефонът го пита на всеки пет секунди, проверява подписа, и релето трие записа.",
     ],
-    src: "Двете устройства са ESP32. Таен ключ Ed25519 във всяко устройство. Релето трие записа при доставка, най-късно след 72 часа. Записът на значката носи отпечатъка на записа на станцията от същия момент.",
+    src: "Двете устройства са ESP32, с таен ключ Ed25519 във всяко. MQTT върви през WSS на порт 443. Релето трие записа при доставка, най-късно след 72 часа. Телефонът тегли сам и публичния поток на станцията.",
     body: () => (
       <div className="pt-flow">
         {FLOW.map((lane, l) => (
           <div key={lane.name} className={`pt-flow-lane ${lane.cls} an`} style={i(l * 3)}>
             <div className="pt-flow-name"><b>{lane.name}</b><span>{lane.who}</span></div>
-            {lane.nodes.map(([icon, name, what], n) => (
+            {lane.nodes.flatMap(([icon, name, what], n) => [
+              n > 0 ? (
+                <div key={`${name}-link`} className="pt-link an-fade" style={i(l * 3 + n * 2 + 1)}>
+                  <b>{lane.links[n - 1]![0]}</b>
+                  <span className="pt-arrow an-x" style={i(l * 3 + n * 2 + 1)}><i style={i(n)} /></span>
+                  <small>{lane.links[n - 1]![1]}</small>
+                </div>
+              ) : null,
               <div key={name} className="pt-fnode an-fade" style={i(l * 3 + n * 2 + 2)}>
-                <span className="pt-arrow an-x" style={i(l * 3 + n * 2 + 2)}><i style={i(n)} /></span>
                 <span className="pt-icon"><svg viewBox="0 0 48 48" aria-hidden="true">{ICONS[icon]}</svg></span>
                 <span><b>{name}</b><small>{what}</small></span>
-              </div>
-            ))}
+              </div>,
+            ])}
           </div>
         ))}
       </div>
@@ -291,7 +323,7 @@ export const SLIDES: SlideDef[] = [
     tone: "ink",
     sec: "На живо",
     title: "Сега на живо",
-    secs: 93,
+    secs: 90,
     cue: "Натисни D. Смяната вече тече от преди пича. Връщане към слайдовете: пак D.",
     say: [
       "Това е живата платформа, не запис. Една минута тук е един час.",
@@ -318,10 +350,90 @@ export const SLIDES: SlideDef[] = [
     ),
   },
   {
+    id: "packet",
+    sec: "Под капака · записът",
+    title: "Един запис е 130 байта.",
+    secs: 22,
+    cue: "Лаптопът натиска D, после →. Това е същият запис, който журито току-що видя да пристига.",
+    say: [
+      "Всичко, което видяхте, е този запис: 130 байта. Номер на устройството, брояч, час и четири измервания. При значката вътре е и отпечатъкът на записа на станцията от същия момент: така шумът е вързан към жегата.",
+      "Втората половина е подписът. Форматът е двоичен, не JSON, за да са байтовете едни и същи в C на платката, в Python на сървъра и в TypeScript в браузъра.",
+    ],
+    src: "Формат D-01, SPEC §4.1. Показаният запис е тестовият вектор B1 от spec/vectors.json, по който се проверяват и трите реализации. Подписват се суровите стойности; WBGT и дозата се смятат при проверката.",
+    body: () => (
+      <>
+        <h1 className="pt-title an">Един запис е 130 байта.</h1>
+        <div className="pt-pkt" role="img" aria-label="Подредба на 130-те байта: подписът е последните 64">
+          {FIELDS.map(([, size, name, , short], n) => (
+            <div key={name} className={`bf-${n} an-x`} style={{ flexGrow: size, ...i(1 + n) }}>{short ? <><b>{short}</b><small>{size} B</small></> : null}</div>
+          ))}
+        </div>
+        <div className="pt-ruler" aria-hidden="true">{[0, 2, 10, 14, 18, 34, 66, 130].map((o) => <span key={o} style={{ left: `${(o / 130) * 100}%` }}>{o}</span>)}</div>
+        <p className="pt-hex an-fade" style={i(10)} aria-hidden="true">
+          {FIELDS.map(([from, size, name], n) => <span key={name} className={`bf-${n}`}>{BYTES.slice(from, from + size).map((b, k) => <i key={k}>{b}</i>)}</span>)}
+        </p>
+        <dl className="pt-bytes">
+          {FIELDS.map(([from, size, name, what], n) => (
+            <div key={name} className="an" style={i(11 + n)}>
+              <dt><span className={`swatch bf-${n}`} />{name} <span className="mono">{size === 1 ? from : `${from}–${from + size - 1}`}</span></dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="pt-say an" style={i(20)}>Двоичен, не JSON: едни и същи байтове в C, в Python и в TypeScript.</p>
+      </>
+    ),
+  },
+  {
+    id: "proof",
+    sec: "Стандартите · доказателството",
+    title: "Защо записът издържа двайсет години",
+    secs: 22,
+    say: [
+      "Защо това издържа двайсет години. Подписът пази всеки запис. Един отпечатък пази целия ден: не може да се махне или добави запис.",
+      "Върху него стои квалифициран времеви печат от B-Trust на БОРИКА. Свързахме се със софтуерна компания, която ни дава услугата през своя договор. Датата на този печат законът признава в целия Европейски съюз. А проверката върви в браузъра на лекаря, с отворен код.",
+    ],
+    src: "Регламент (ЕС) № 910/2014 (eIDAS), чл. 41: презумпция за точност на датата и часа и за целост на данните. Това важи за печата. Самото измерване не е сертифицирано. Споделянето е шифровано с XChaCha20-Poly1305.",
+    body: () => (
+      <>
+        <h1 className="pt-title an">Защо записът издържа двайсет години</h1>
+        <ol className="pt-chain">
+          <li className="an" style={i(1)}><span className="pt-ok an-pop" style={i(3)}>✓</span><b>Подпис в уреда</b><span className="mono">Ed25519 · RFC 8032</span><p>Смениш ли една цифра, чупи се.</p></li>
+          <li className="an" style={i(4)}><span className="pt-ok an-pop" style={i(6)}>✓</span><b>Отпечатък на деня</b><span className="mono">SHA-256 · RFC 6962</span><p>Нищо не е махнато или добавено.</p></li>
+          <li className="pt-dark an" style={i(7)}><span className="pt-ok an-pop" style={i(9)}>✓</span><span className="seal an-stamp" style={i(12)}>B-Trust</span><b>Квалифициран времеви печат</b><span className="mono">БОРИКА · RFC 3161 · eIDAS чл. 41</span><p>Датата се признава от закона в целия ЕС.</p></li>
+          <li className="an" style={i(10)}><span className="pt-ok an-pop" style={i(13)}>✓</span><b>Проверка при лекаря</b><span className="mono">в браузъра · отворен код</span><p>Не трябва да вярва на нас.</p></li>
+        </ol>
+        <p className="pt-say an" style={i(15)}>Услугата на БОРИКА ползваме през договора на софтуерна компания партньор.</p>
+      </>
+    ),
+  },
+  {
+    id: "stack",
+    sec: "Под капака · технологиите",
+    title: "С какво е направено",
+    secs: 18,
+    say: ["С какво е направено. Платките са ESP32 с фърмуер на C++ и библиотеката Monocypher за подписа. Пращат по MQTT през защитен уебсокет. Сървърът е FastAPI с три отделни бази. Портфейлът е React приложение, което работи без мрежа и пази всичко в телефона. Един и същ набор тестови вектори минава и в трите езика."],
+    src: "Тестове: над 130 на сървъра (pytest), над 100 на уеба (vitest), ядрото в C (Unity) и сценарий от край до край с проверка за достъпност (axe). Код: github.com/boyanbgeorgiev/vouch, AGPL-3.0; хардуер CERN-OHL-S-2.0.",
+    body: () => (
+      <>
+        <h1 className="pt-title an">С какво е направено</h1>
+        <div className="pt-stack">
+          {STACK.map((layer, l) => (
+            <section key={layer.name} className="pt-layer an" style={i(1 + l * 2)}>
+              <h2>{layer.name}<small>{layer.where}</small></h2>
+              <ul>{layer.items.map(([what, why]) => <li key={what}><b>{what}</b><span>{why}</span></li>)}</ul>
+            </section>
+          ))}
+        </div>
+        <p className="pt-say an" style={i(10)}>Едни и същи тестови вектори минават в C, в Python и в TypeScript.</p>
+      </>
+    ),
+  },
+  {
     id: "measure",
     sec: "Стандартите · измерването",
     title: "Мерим по стандартите, не по усещане.",
-    secs: 20,
+    secs: 17,
     say: ["Нищо тук не е измислено от нас. Жегата мерим по WBGT, индекса от ISO 7243, с тежест 0,7 за мокрия термометър, защото тялото се охлажда с пот. Режимът работа и почивка е по границите на NIOSH. Дозата шум е по европейската директива: 85 децибела за осем часа, и всеки три децибела нагоре я удвояват."],
     src: "WBGT на открито: 0,7·Tnwb + 0,2·Tg + 0,1·Ta. За несвикнали с жегата: L = 59,9 − 14,1·log₁₀M. Стойности за действие 80 и 85 dB(A), гранична 87 dB(A). Подписват се суровите стойности, не резултатът.",
     body: () => (
@@ -351,54 +463,10 @@ export const SLIDES: SlideDef[] = [
     ),
   },
   {
-    id: "proof",
-    sec: "Стандартите · доказателството",
-    title: "Защо записът издържа двайсет години",
-    secs: 27,
-    say: [
-      "Защо записът издържа двайсет години. Първо: подпис още в устройството. Смениш ли една цифра, той се чупи. Второ: един отпечатък за целия ден, не може да се махне или добави запис.",
-      "Трето: квалифициран времеви печат от B-Trust на БОРИКА. Свързахме се със софтуерна компания, която ни дава услугата през своя договор. Това е печат, чиято дата законът признава в целия Европейски съюз. И четвърто: проверката върви в браузъра на лекаря, с отворен код.",
-    ],
-    src: "Регламент (ЕС) № 910/2014 (eIDAS), чл. 41: презумпция за точност на датата и часа и за целост на данните. Това важи за печата. Самото измерване не е сертифицирано. Споделянето е шифровано с XChaCha20-Poly1305.",
-    body: () => (
-      <>
-        <h1 className="pt-title an">Защо записът издържа двайсет години</h1>
-        <ol className="pt-chain">
-          <li className="an" style={i(1)}><span className="pt-ok an-pop" style={i(3)}>✓</span><b>Подпис в уреда</b><span className="mono">Ed25519 · RFC 8032</span><p>Смениш ли една цифра, чупи се.</p></li>
-          <li className="an" style={i(4)}><span className="pt-ok an-pop" style={i(6)}>✓</span><b>Отпечатък на деня</b><span className="mono">SHA-256 · RFC 6962</span><p>Нищо не е махнато или добавено.</p></li>
-          <li className="pt-dark an" style={i(7)}><span className="pt-ok an-pop" style={i(9)}>✓</span><span className="seal an-stamp" style={i(12)}>B-Trust</span><b>Квалифициран времеви печат</b><span className="mono">БОРИКА · RFC 3161 · eIDAS чл. 41</span><p>Датата се признава от закона в целия ЕС.</p></li>
-          <li className="an" style={i(10)}><span className="pt-ok an-pop" style={i(13)}>✓</span><b>Проверка при лекаря</b><span className="mono">в браузъра · отворен код</span><p>Не трябва да вярва на нас.</p></li>
-        </ol>
-        <p className="pt-say an" style={i(15)}>Услугата на БОРИКА ползваме през договора на софтуерна компания партньор.</p>
-      </>
-    ),
-  },
-  {
-    id: "independent",
-    sec: "Независимост",
-    title: "Фирмата фалира. Историята остава.",
-    secs: 15,
-    say: ["Затова лекарят не трябва да вярва нито на нас, нито на фирмата. Фирмата държи само жегата на обекта. Синдикатът държи релето, което нищо не пази. Службата за време вижда 32 байта. Всичко останало е в телефона на работника."],
-    src: "Синдикатът подписва на кого е дал значката. Лекарят въвежда имената от личната карта и браузърът му ги сравнява. Името не е на сървър и не е в QR кода.",
-    body: () => (
-      <>
-        <h1 className="pt-title an">Фирмата фалира. <span className="an-fade" style={i(14)}>Историята остава.</span></h1>
-        <div className="pt-parties">
-          <div className="pt-party pt-party-gone an"><span className="pt-label">Работодателят</span><b>жегата на обекта</b><span className="an-pop" style={i(12)}><Status tone="grey">НЯМА ДАННИ</Status></span></div>
-          <div className="pt-party an" style={i(1)}><span className="pt-label">Синдикатът</span><b>релето</b><p>Нищо не пази.</p><span className="an-pop" style={i(15)}><Status tone="green">ОСТАВА</Status></span></div>
-          <div className="pt-party an" style={i(2)}><span className="pt-label">Службата за време</span><b>32 байта</b><p>Не вижда нито число.</p><span className="an-pop" style={i(16)}><Status tone="green">ОСТАВА</Status></span></div>
-          <div className="pt-party pt-dark an" style={i(3)}><span className="pt-label">Работникът</span><b>цялата история</b><p>В неговия телефон.</p><span className="an-pop" style={i(17)}><Status tone="green">ОСТАВА</Status></span></div>
-          <div className="pt-party an" style={i(4)}><span className="pt-label">Лекарят</span><b>избраните дни</b><p>Проверява сам.</p><span className="an-pop" style={i(18)}><Status tone="green">ОСТАВА</Status></span></div>
-        </div>
-        <p className="pt-say an" style={i(20)}>Лекарят не трябва да вярва нито на нас, нито на фирмата.</p>
-      </>
-    ),
-  },
-  {
     id: "now",
     sec: "Защо сега · кой плаща",
     title: "Правилата идват. Мярката им е WBGT.",
-    secs: 13,
+    secs: 10,
     say: ["Защо сега: европейските профсъюзи искат директива с прагове точно по WBGT, а Унгария и Италия вече имат правила. Работникът не плаща нищо. Плащат обектът за станцията и синдикатът за своите членове."],
     src: "Резолюция на ETUC, март 2025 г.: искане, не приет закон. Унгария и Италия: Euronews и Reuters, 2025 г. Цените са наши предположения за проверка, не пазарни данни.",
     body: () => (
@@ -466,6 +534,28 @@ export const SLIDES: SlideDef[] = [
     ),
   },
   {
+    id: "independent",
+    sec: "Приложение · независимост",
+    title: "Фирмата фалира. Историята остава.",
+    secs: 0,
+    appendix: true,
+    say: ["Затова лекарят не трябва да вярва нито на нас, нито на фирмата. Фирмата държи само жегата на обекта. Синдикатът държи релето, което нищо не пази. Службата за време вижда 32 байта. Всичко останало е в телефона на работника."],
+    src: "Синдикатът подписва на кого е дал значката. Лекарят въвежда имената от личната карта и браузърът му ги сравнява. Името не е на сървър и не е в QR кода.",
+    body: () => (
+      <>
+        <h1 className="pt-title an">Фирмата фалира. <span className="an-fade" style={i(14)}>Историята остава.</span></h1>
+        <div className="pt-parties">
+          <div className="pt-party pt-party-gone an"><span className="pt-label">Работодателят</span><b>жегата на обекта</b><span className="an-pop" style={i(12)}><Status tone="grey">НЯМА ДАННИ</Status></span></div>
+          <div className="pt-party an" style={i(1)}><span className="pt-label">Синдикатът</span><b>релето</b><p>Нищо не пази.</p><span className="an-pop" style={i(15)}><Status tone="green">ОСТАВА</Status></span></div>
+          <div className="pt-party an" style={i(2)}><span className="pt-label">Службата за време</span><b>32 байта</b><p>Не вижда нито число.</p><span className="an-pop" style={i(16)}><Status tone="green">ОСТАВА</Status></span></div>
+          <div className="pt-party pt-dark an" style={i(3)}><span className="pt-label">Работникът</span><b>цялата история</b><p>В неговия телефон.</p><span className="an-pop" style={i(17)}><Status tone="green">ОСТАВА</Status></span></div>
+          <div className="pt-party an" style={i(4)}><span className="pt-label">Лекарят</span><b>избраните дни</b><p>Проверява сам.</p><span className="an-pop" style={i(18)}><Status tone="green">ОСТАВА</Status></span></div>
+        </div>
+        <p className="pt-say an" style={i(20)}>Лекарят не трябва да вярва нито на нас, нито на фирмата.</p>
+      </>
+    ),
+  },
+  {
     id: "limits",
     sec: "Приложение · граници",
     title: "Какво не твърдим",
@@ -481,7 +571,7 @@ export const SLIDES: SlideDef[] = [
           <tbody>
             <tr><td><b>Място</b></td><td>Значката може да се сложи до колона. Мястото е декларирано.</td><td>запис за място във втората версия</td></tr>
             <tr><td><b>Причина</b></td><td>Доказваме експозиция. Диагнозата поставя лекарят.</td><td>така остава</td></tr>
-            <tr><td><b>Уредът</b></td><td>Микрофонът не е шумомер клас 1 или 2 и насища при 120 dB.</td><td>показваме дела наситени проби, не го крием</td></tr>
+            <tr><td><b>Уредът</b></td><td>Микрофонът не е шумомер клас 1 или 2 и при много силен шум насища.</td><td>показваме дела наситени проби, не го крием</td></tr>
             <tr><td><b>Ключът</b></td><td>Може да се извади физически от чипа на значката.</td><td>защитен елемент</td></tr>
             <tr><td><b>Издателят</b></td><td>Който държи ключа му, може да издаде фалшива значка.</td><td>ключът е офлайн; няколко независими издатели</td></tr>
             <tr><td><b>Телефонът</b></td><td>Загубен телефон без резервно копие значи загубени стари дни.</td><td>архив при синдиката, по избор</td></tr>
