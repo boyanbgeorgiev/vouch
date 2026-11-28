@@ -1,0 +1,75 @@
+{
+  "body": {
+    "watertight": true,
+    "volume_mm3": 6045.15,
+    "bounds_mm": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        40.0,
+        59.0,
+        2.6
+      ]
+    ]
+  },
+  "dark": {
+    "watertight": true,
+    "volume_mm3": 371.73,
+    "bounds_mm": [
+      [
+        0.4,
+        0.4,
+        2.6
+      ],
+      [
+        39.6,
+        58.6,
+        3.4
+      ]
+    ]
+  },
+  "full": {
+    "watertight": true,
+    "volume_mm3": 6416.87,
+    "bounds_mm": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        40.0,
+        59.0,
+        3.4
+      ]
+    ]
+  },
+  "qr_version": 3,
+  "error_correction": "M",
+  "qr_mode": "byte",
+  "qr_payload": "https://passport.stampr.eu/q/demo",
+  "qr_payload_characters": 33,
+  "modules": 29,
+  "quiet_zone_modules": 4,
+  "relief_mm": [
+    0.4,
+    0.6,
+    0.8
+  ],
+  "front_word": "Vouch",
+  "back_text": [
+    "LiberHack",
+    "Ed. 2"
+  ],
+  "logo_svg": "/home/claude/repo_kc/hardware/keychain/brand/vouch-logo-stacked-1color.svg",
+  "solid_PLA_grams": 7.96,
+  "minimum_ring_wall_mm": 3.4,
+  "hole_centre_mm": [
+    33.5,
+    53.5
+  ],
+  "colour_change": "after layer 13 (Z=2.6 mm) at 0.2 mm layers"
+}
