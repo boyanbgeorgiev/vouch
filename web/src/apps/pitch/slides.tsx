@@ -5,6 +5,7 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Gauge, Icon, Live, Mark, PhaseBar, Status, StatusField } from "../../ui/ui";
 import { PhoneFrame } from "../stage/parts";
+import { type LogoName, TechLogo } from "./logos";
 import { Tour } from "./Tour";
 
 export interface SlideDef {
@@ -112,11 +113,11 @@ const REGIMES: [string, string, number, number, string][] = [
 ];
 
 /** What the system is built with, by where the code runs. Every name is in the repository. */
-const STACK: { name: string; where: string; items: [string, string][] }[] = [
-  { name: "Устройства", where: "фърмуер", items: [["ESP32", "WROOM-32 за станцията, S3 за значката"], ["C++ · PlatformIO · FreeRTOS", "един код, два профила"], ["Monocypher", "Ed25519 в чипа; ключът стои в NVS"], ["Микрофон · АЦП 48 kHz", "A-тегло и ниво, смятани в уреда"], ["DS18B20 ×2 · DHT22", "глобус, мокър термометър, въздух"]] },
-  { name: "Транспорт", where: "между частите", items: [["MQTT през WSS :443", "Mosquitto, QoS 1, права по устройство"], ["HTTPS", "всичко от браузъра; резервен път за уредите"], ["Партиди до 32 записа", "опашка в уреда, ако няма мрежа"], ["Сертификат от 130 B", "издателят заверява ключа на уреда"]] },
-  { name: "Сървър", where: "един процес", items: [["Python · FastAPI", "обект, реле и регистър"], ["3 × SQLite", "три отделни файла: фалитът трие един"], ["aiomqtt", "приема записите от брокера"], ["RFC 3161 клиент", "B-Trust, после FreeTSA и DigiCert"]] },
-  { name: "Телефон и браузър", where: "без инсталация", items: [["TypeScript · React · Vite", "портфейл, табло, проверка"], ["PWA · IndexedDB", "работи без мрежа; данните са в телефона"], ["noble: curves, hashes, ciphers", "Ed25519, SHA-256, XChaCha20-Poly1305"], ["pkijs · Web Worker", "печатът се проверява в браузъра"]] },
+const STACK: { name: string; where: string; logos: LogoName[]; items: [string, string][] }[] = [
+  { name: "Устройства", where: "фърмуер", logos: ["espressif", "cplusplus", "platformio"], items: [["ESP32", "WROOM-32 за станцията, S3 за значката"], ["C++ · PlatformIO · FreeRTOS", "един код, два профила"], ["Monocypher", "Ed25519 в чипа; ключът стои в NVS"], ["Микрофон · АЦП 48 kHz", "A-тегло и ниво, смятани в уреда"], ["DS18B20 ×2 · DHT22", "глобус, мокър термометър, въздух"]] },
+  { name: "Транспорт", where: "между частите", logos: ["mqtt", "eclipsemosquitto"], items: [["MQTT през WSS :443", "Mosquitto, QoS 1, права по устройство"], ["HTTPS", "всичко от браузъра; резервен път за уредите"], ["Партиди до 32 записа", "опашка в уреда, ако няма мрежа"], ["Сертификат от 130 B", "издателят заверява ключа на уреда"]] },
+  { name: "Сървър", where: "един процес", logos: ["python", "fastapi", "sqlite"], items: [["Python · FastAPI", "обект, реле и регистър"], ["3 × SQLite", "три отделни файла: фалитът трие един"], ["aiomqtt", "приема записите от брокера"], ["RFC 3161 клиент", "B-Trust, после FreeTSA и DigiCert"]] },
+  { name: "Телефон и браузър", where: "без инсталация", logos: ["typescript", "react", "vite", "pwa"], items: [["TypeScript · React · Vite", "портфейл, табло, проверка"], ["PWA · IndexedDB", "работи без мрежа; данните са в телефона"], ["noble: curves, hashes, ciphers", "Ed25519, SHA-256, XChaCha20-Poly1305"], ["pkijs · Web Worker", "печатът се проверява в браузъра"]] },
 ];
 
 export const SLIDES: SlideDef[] = [
@@ -334,7 +335,8 @@ export const SLIDES: SlideDef[] = [
             <div className="pt-scene">
               <div className="pt-iphone an" style={i(19)}>
                 <PhoneFrame>
-                  <div className="pt-iscreen">
+                  <div className="pt-iscreen pt-iscreen-zoom">
+                    <div className="pt-izoom">
                     <header className="top"><h1><Mark />Проверка на история</h1></header>
                     <section className="card day day-green">
                       <header className="day-head">
@@ -354,6 +356,7 @@ export const SLIDES: SlideDef[] = [
                       </dl>
                       <span className="seal an-stamp" style={i(24)}>Печат ✓ B-Trust</span>
                     </section>
+                    </div>
                   </div>
                 </PhoneFrame>
               </div>
@@ -385,7 +388,7 @@ export const SLIDES: SlideDef[] = [
             {lane.nodes.flatMap(([icon, name, what], n) => [
               n > 0 ? (
                 <div key={`${name}-link`} className="pt-link an-fade" style={i(l * 3 + n * 2 + 1)}>
-                  <b>{lane.links[n - 1]![0]}</b>
+                  <b>{lane.links[n - 1]![0].startsWith("MQTT") ? <TechLogo name="mqtt" /> : null}{lane.links[n - 1]![0]}</b>
                   <span className="pt-arrow an-x" style={i(l * 3 + n * 2 + 1)}><i style={i(n)} /></span>
                   <small>{lane.links[n - 1]![1]}</small>
                 </div>
@@ -450,7 +453,7 @@ export const SLIDES: SlideDef[] = [
             </div>
           ))}
         </dl>
-        <p className="pt-say an" style={i(20)}>Двоичен, не JSON: едни и същи байтове в C, в Python и в TypeScript.</p>
+        <p className="pt-say an" style={i(20)}>Двоичен, не JSON: едни и същи байтове в <TechLogo name="c" />C, в <TechLogo name="python" />Python и в <TechLogo name="typescript" />TypeScript.</p>
       </>
     ),
   },
@@ -490,12 +493,12 @@ export const SLIDES: SlideDef[] = [
         <div className="pt-stack">
           {STACK.map((layer, l) => (
             <section key={layer.name} className="pt-layer an" style={i(1 + l * 2)}>
-              <h2>{layer.name}<small>{layer.where}</small></h2>
+              <h2>{layer.name}<small>{layer.where}</small><span className="pt-logos">{layer.logos.map((n) => <TechLogo key={n} name={n} />)}</span></h2>
               <ul>{layer.items.map(([what, why]) => <li key={what}><b>{what}</b><span>{why}</span></li>)}</ul>
             </section>
           ))}
         </div>
-        <p className="pt-say an" style={i(10)}>Едни и същи тестови вектори минават в C, в Python и в TypeScript.</p>
+        <p className="pt-say an" style={i(10)}>Едни и същи тестови вектори минават в <TechLogo name="c" />C, в <TechLogo name="python" />Python и в <TechLogo name="typescript" />TypeScript.</p>
       </>
     ),
   },

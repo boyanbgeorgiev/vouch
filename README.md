@@ -122,6 +122,7 @@ cd server && PSP_ADMIN_TOKEN=$(openssl rand -hex 32) PSP_PUBLIC_ORIGIN=https://<
 | pkijs, asn1js | 3.4.3, 3.1.0 | BSD-3-Clause | подписът и веригата на RFC 3161 токена (F-28) |
 | idb | 8.0.4 | ISC | IndexedDB |
 | qrcode, qr-scanner | 1.5.4, 1.4.2 | MIT | QR кодове и скенер |
+| Simple Icons (пътищата на логата в `/pitch`) | 13.21.0 | CC0-1.0; самите лога са търговски марки на притежателите си | логата на технологиите в дека |
 | Vite, vite-plugin-pwa, @vitejs/plugin-react, TypeScript, Vitest | 5.4.21, 0.20.5, 4.7.0, 5.9.3, 2.1.9 | MIT, MIT, MIT, Apache-2.0, MIT | билд и тестове |
 | **Фърмуер** | | | |
 | Monocypher | 4.0.2 | BSD-2-Clause OR CC0-1.0 | Ed25519 на ESP32, непроменен в `firmware/lib/monocypher` |

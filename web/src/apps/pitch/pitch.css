@@ -382,12 +382,12 @@
 .pt-bytes .swatch { width: 0.9em; height: 0.9em; }
 
 /* ---- the stack, by where the code runs ---- */
-.pt-stack { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.3em; margin-top: 1.6em; flex: 1; min-height: 0; margin-bottom: 1.1em; }
+.pt-stack { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.3em; margin-top: 1.3em; flex: 1; min-height: 0; margin-bottom: 0.5em; }
 .pt-layer { background: var(--sheet); border: max(1.5px, 0.08em) solid var(--ink); border-radius: 0.5em; overflow: hidden; display: flex; flex-direction: column; }
 .pt-layer h2 { background: var(--ink); color: var(--paper); padding: 0.5em 0.85em 0.55em; font-family: var(--font-display); font-size: 1.7em; font-weight: 740; letter-spacing: -0.018em; line-height: 1.1; }
 .pt-layer h2 small { display: block; font-family: var(--font-body); font-size: 0.5em; font-weight: 650; text-transform: uppercase; letter-spacing: var(--track-label); color: var(--ink-faint); margin-top: 0.3em; }
-.pt-layer ul { padding: 0.2em 1.1em 0.6em; }
-.pt-layer li { padding: 0.62em 0; border-top: max(1px, 0.05em) solid var(--rule); }
+.pt-layer ul { padding: 0.15em 1.1em 0.3em; }
+.pt-layer li { padding: 0.46em 0; border-top: max(1px, 0.05em) solid var(--rule); }
 .pt-layer li:first-child { border-top: 0; }
 .pt-layer li b { display: block; font-family: var(--font-mono); font-size: 1.12em; font-weight: 700; line-height: 1.25; }
 .pt-layer li span { display: block; font-size: 1.1em; line-height: 1.25; color: var(--ink-soft); margin-top: 0.12em; }
@@ -455,3 +455,21 @@ p.pt-from { font-size: 1.3em; margin-top: 0.5em; }
 .pt-track::after { content: ""; position: absolute; right: -0.1em; top: 50%; width: 0.9em; height: 0.9em; border-top: max(2px, 0.16em) solid var(--ink); border-right: max(2px, 0.16em) solid var(--ink); transform: translateY(-50%) rotate(45deg); }
 .pt-gone { align-self: flex-start; font-size: 1.25em; font-weight: 650; color: var(--ink-soft); border: max(1.5px, 0.08em) dashed var(--rule-strong); border-radius: 0.3em; padding: 0.35em 0.7em; white-space: nowrap; }
 .pt-years-note { font-size: 1.35em; line-height: 1.3; margin-top: 0.9em; }
+
+/* ---- logos of the technologies: ink like the type, never a colour of their own ---- */
+.pt-logo { display: inline-block; width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
+.pt-say .pt-logo { width: 0.9em; height: 0.9em; margin: 0 0.22em 0 0.05em; }
+.pt-link b .pt-logo { margin-right: 0.35em; }
+.pt-layer h2 .pt-logos { display: flex; gap: 0.5em; margin-top: 0.35em; }
+.pt-layer h2 .pt-logo { width: 0.95em; height: 0.95em; color: var(--paper); }
+
+/* ---- the doctor's phone: the same screen, zoomed so it reads from the hall, the day down to the bottom ---- */
+.pt-iscreen-zoom { padding: 0; display: flex; flex-direction: column; }
+.pt-izoom { zoom: 1.45; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 9px 22px; }
+.pt-izoom .top { padding-bottom: 6px; }
+.pt-izoom .top h1 { font-size: 1.35rem; min-height: 0; }
+.pt-izoom .day { flex: 1; display: flex; flex-direction: column; margin-top: 10px; padding: 12px; }
+.pt-izoom .day .card-title { font-size: 1.2rem; }
+.pt-izoom .day-head { gap: 6px; }
+.pt-izoom .facts { grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 10px 0 0; }
+.pt-izoom .seal { margin-top: auto; align-self: flex-start; }
