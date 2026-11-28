@@ -1,4 +1,4 @@
-# AGENTS.md — Pasport firmware (LiberHack Ed. 2)
+# AGENTS.md — Vouch firmware (LiberHack Ed. 2)
 
 For Codex, GPT or any other coding agent working on the device firmware. Claude sessions read CLAUDE.md;
 the hard rules here are the same.

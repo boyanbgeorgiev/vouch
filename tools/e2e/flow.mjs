@@ -70,7 +70,7 @@ try {
   const wait = 61000 - (Date.now() - started);
   if (wait > 0) await sleep(wait);
   await w.click("text=Край на смяната");
-  await w.click("nav.tabs >> text=Паспорт");
+  await w.click("nav.tabs >> text=История");
 
   // ---- holder card from the union (SPEC v1.1): pasted here, scanned on a real phone
   await w.waitForSelector("text=/още не е удостоверена/");
@@ -175,7 +175,7 @@ try {
   await board.screenshot({ path: `${SHOTS}/9-board-grey.png` });
 
   // the wallet and the doctor's page still work
-  await w.click("nav.tabs >> text=Паспорт");
+  await w.click("nav.tabs >> text=История");
   check("wallet still shows the sealed day after the bankruptcy", /Печат ✓/.test(await w.textContent(".dayrow")));
   const d2 = await doctorCtx.newPage();
   await d2.goto(url);
@@ -187,7 +187,7 @@ try {
   await phone.setOffline(true);
   await w.reload();
   await w.waitForSelector("nav.tabs", { timeout: 15000 });
-  await w.click("nav.tabs >> text=Паспорт");
+  await w.click("nav.tabs >> text=История");
   check("offline: the wallet opens and shows the saved day (F-24)", /Печат ✓/.test(await w.textContent(".dayrow")));
   await w.screenshot({ path: `${SHOTS}/10-offline.png`, fullPage: true });
 } catch (e) {

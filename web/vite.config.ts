@@ -11,8 +11,8 @@ export default defineConfig({
       injectRegister: "script",
       includeAssets: ["icon.svg", "icon-192.png", "icon-512.png"],
       manifest: {
-        name: "Паспорт",
-        short_name: "Паспорт",
+        name: "Vouch",
+        short_name: "Vouch",
         description: "Подписан запис за шума и топлината на работното място.",
         lang: "bg",
         start_url: "/wallet",

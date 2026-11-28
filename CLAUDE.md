@@ -1,4 +1,4 @@
-# CLAUDE.md — Pasport (LiberHack Ed. 2)
+# CLAUDE.md — Vouch (LiberHack Ed. 2)
 
 Source of truth: spec/SPEC.md. If code and spec disagree, the spec wins.
 If the spec is unclear: write TODO(SPEC): <question>, choose the simpler option that keeps the demo (SPEC §13) working, tell Boyan.
@@ -34,8 +34,8 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
 - `docs/plan.md`: the original "План" tab. It is older than the spec, and the spec wins (SPEC §4.9 lists what changed).
 - `docs/spec-addendum-holder.md`: SPEC v1.1, the badge holder (D-09 attestation signed by the root, `holders` in D-04,
   K-06 step j, codes E-14, W-14..W-16, I-03). The share never carries the name: the doctor types it on /v.
-- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-09 and every contract change after H+3.
-  D-00: we build Pasport with Black Ball as its first module. D-01: the app is served at https://passport.stampr.eu
+- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-10 and every contract change after H+3.
+  D-00: we build Vouch (then called Pasport) with Black Ball as its first module. D-01: the app is served at https://passport.stampr.eu
   from this host; devices use HTTPS over the hotspot's mobile data, not LAN HTTP (deviates from SPEC §2.3 and §7.6;
   formats unchanged). D-03: the boards are on USB at the laptop in the venue. Upload, on-board tests and the serial
   monitor run from this server through an RFC 2217 tunnel (rfc2217://localhost:4000 station, :4001 badge; docs/setup.md).
@@ -46,6 +46,7 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   here unless Boyan asks.
   D-06: devices send packets over MQTT (wss://passport.stampr.eu/mqtt) to Mosquitto on this host; spec/mqtt.md
   is the contract. The backend subscriber (S1.2) uses aiomqtt with PSP_MQTT_* from the server env file.
+  D-10: the product is called Vouch. The UI never says "паспорт": the worker's record is "история" / "history".
 - `docs/setup.md`: the installed toolchain (Python 3.12 venv at `.venv`, PlatformIO in `~/.platformio`,
   npm cache), the proposed version locks, the applied Apache proxy and the TLS root for the firmware.
   Downloaded inputs (Monocypher 4.0.2, FreeTSA certs, TLS roots, license texts) are in `~/passport-setup/`.
@@ -53,14 +54,15 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   comes from there, from the spec or from our own measurements.
 - `hardware/GUIDE.md`: the hardware person's guide (parts, wiring, assembly, HT-01..HT-14).
   `hardware/README.md`: measurement log (HT results, T90, calibration).
-- The spec's tree is `pasport/`, but this checkout is `/var/www/passport`. Code names keep the spec spelling:
-  `pasport_server`, `pasport_core`, `PASPORT1`, IndexedDB `pasport`.
+- The product is Vouch (D-10), but code names and formats keep the old spelling `pasport`: `pasport_server`,
+  `pasport_core`, `PASPORT1`, MQTT `pasport/v1`, IndexedDB `pasport`. They are inside signed data; never rename them.
+  The spec's tree is `pasport/`, and this checkout is `/var/www/passport`.
 
 ## Event rules
 - LiberHack: all code is written during the event. Before H+0 this repo holds documents only: no code,
   no `vectors.json`, no lock files. The only commit before H+0 is the pre-event docs commit (2026-11-27);
   the first code commit is S0.1 at H+0.
-- The repo is public on GitHub (boyanbgeorgiev/pasport). Never commit internal IPs, usernames, or details
+- The repo is public on GitHub (boyanbgeorgiev/vouch). Never commit internal IPs, usernames, or details
   of other sites on this host. Those stay in local server config.
 - Q-01 (may we use this spec and its precomputed vectors?) stays open until the opening. If the answer is no,
   the vectors are computed on the spot with `make_vectors.py`.

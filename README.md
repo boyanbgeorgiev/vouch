@@ -1,4 +1,4 @@
-# Паспорт + Черна топка · Pasport + Black Ball (LiberHack Ed. 2)
+# Vouch + Черна топка · Vouch + Black Ball (LiberHack Ed. 2)
 
 > „Обектът е публичен. Тялото е твое. Доказателството оцелява.“
 > *"The site is public. The body is yours. The proof survives."*
@@ -6,6 +6,8 @@
 [English below](#english)
 
 Работникът притежава подписан запис за експозицията си на шум и топлина през целия си живот. **Черна топка** е WBGT станцията на обекта. **Значката** мери шума на рамото. Двете подписват всяко измерване още в устройството (Ed25519). Портфейлът на телефона затваря всеки ден с дърво на Мъркъл и външен времеви печат RFC 3161. Лекар или адвокат проверява избраните дни в браузъра си, без да вярва на нашия сървър или на сървъра на работодателя.
+
+Работното име беше „Паспорт“. В кода и форматите е останало `pasport` (`PASPORT1`, `pasport/v1`, `pasport_server`): тези имена са в подписаните данни и не се сменят (D-10).
 
 **На живо:** https://passport.stampr.eu
 - [`/wallet`](https://passport.stampr.eu/wallet): портфейлът на работника;
@@ -33,7 +35,7 @@
 - **relay** е на синдикат или НПО: доставя данните от значката до телефона и ги трие след потвърждение или след 72 h. Пази криптирани споделяния, без ключа.
 - **registry** е на независимия издател: сертификатите на устройствата и удостоверенията за носител (без имена).
 
-„Фалит“ изтрива само базата на site. Паспортът и проверката продължават да работят.
+„Фалит“ изтрива само базата на site. Историята в телефона на работника и проверката продължават да работят.
 
 Подробностите са в [spec/SPEC.md](spec/SPEC.md), а MQTT договорът е в [spec/mqtt.md](spec/mqtt.md).
 
@@ -159,6 +161,8 @@ cd web && npm ci && npm run build && cd dist && find . -type f -print0 | sort -z
 ## English
 
 A worker owns a signed, lifelong record of their exposure to noise and heat. **Black Ball** is the site's WBGT station; the **badge** measures noise on the shoulder. Both sign every measurement on the device (Ed25519). The phone wallet closes each day with a Merkle tree and an external RFC 3161 timestamp. A doctor or a lawyer checks the chosen days in their own browser, without trusting our server or the employer's.
+
+The working name was "Pasport". Code and formats keep `pasport` (`PASPORT1`, `pasport/v1`, `pasport_server`): those names are inside signed data and stay (D-10).
 
 **Live:** https://passport.stampr.eu: `/wallet` (worker), `/board` (foreman), `/v` (the check, opened from the worker's QR), `/site` (employer, with the "bankruptcy" button).
 

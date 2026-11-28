@@ -41,7 +41,7 @@ export function Settings() {
     const blob = new Blob([new Uint8Array(await exportBackup(JSON.stringify(dump), password))], { type: "application/octet-stream" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `pasport-${new Date().toISOString().slice(0, 10)}.pbk`;
+    a.download = `vouch-${new Date().toISOString().slice(0, 10)}.pbk`;
     a.click();
     URL.revokeObjectURL(a.href);
     setNote({ tone: "info", text: t("settings.backup.saved") });
@@ -89,7 +89,7 @@ export function Settings() {
       <Card title={t("settings.about")}>
         <p>{t("settings.about.text")}</p>
         <p className="muted">{t("verify.root")} <span className="mono">{ROOT_KEY_ID_HEX.match(/.{4}/g)?.join("-")}</span></p>
-        <p><a href="https://github.com/boyanbgeorgiev/pasport" rel="noreferrer">github.com/boyanbgeorgiev/pasport</a></p>
+        <p><a href="https://github.com/boyanbgeorgiev/vouch" rel="noreferrer">github.com/boyanbgeorgiev/vouch</a></p>
       </Card>
     </>
   );
