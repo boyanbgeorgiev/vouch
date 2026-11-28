@@ -110,6 +110,26 @@ def test_station(server, tmp_path):
     assert Path(res["sticker"]).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
+def test_station_by_its_public_key_when_the_port_is_elsewhere(server, tmp_path):
+    """--pub: the key comes from INFO on another computer; the device gets the printed lines by hand and accepts
+    them exactly as it would from the port."""
+    client, settings = server
+    dev = FakeDevice("station")
+    assert dev.command("KEYGEN") == "OK"
+    pub = provision.parse_info(dev.command("INFO"))["pub"]
+    o = provision.DeviceOptions(kind="station", demo=True, label="Бургас-1 станция")
+    res = provision.provision_device(o, ROOT_SEED, client, repo=tmp_path, pub=bytes.fromhex(pub))
+    assert [line.split(" ")[0] for line in res["serial"]] == ["SETCERT", "SETURL"]
+    for line in res["serial"]:
+        assert dev.command(line) == "OK"
+    assert dev.url == "https://passport.test"
+    assert res["device_id"] == pub[:16]
+    assert registry_cert(client, res["device_id"])["cert"] == dev.cert.hex()
+    assert registry_cert(client, res["device_id"])["label"] == "Бургас-1 станция"
+    with sqlite3.connect(settings.data_dir / "site.db") as db:
+        assert db.execute("SELECT station_id FROM stations").fetchall() == [(res["device_id"],)]
+
+
 def test_badge_pairs_with_the_sticker_code(server, tmp_path):
     client, _ = server
     dev = FakeDevice("badge")

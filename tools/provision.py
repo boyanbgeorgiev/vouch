@@ -315,10 +315,11 @@ def _post(http, path: str, body: dict) -> dict:
 
 
 def provision_device(o: DeviceOptions, root_seed: bytes, http, repo: Path = REPO, dev=None,
-                     now=time.time) -> dict:
-    """One device (or a simulator when dev is None). `http` is an httpx-style client whose base URL is the
-    server and whose headers carry the admin token. Returns the result; the claim code is in it for the
-    sticker but the CLI never prints it."""
+                     now=time.time, pub: Optional[bytes] = None) -> dict:
+    """One device (or a simulator when dev is None and pub is None). `http` is an httpx-style client whose base
+    URL is the server and whose headers carry the admin token. With `pub` (the key from the device's INFO) the
+    serial port is somewhere else: nothing is sent to the device, and `serial` in the result holds the lines to
+    send it by hand. Returns the result; the claim code is in it for the sticker but the CLI never prints it."""
     check_options(o)
     root_pub = ed25519.public_key(root_seed)
     r = http.get("/v1/registry/root")
@@ -326,7 +327,10 @@ def provision_device(o: DeviceOptions, root_seed: bytes, http, repo: Path = REPO
         raise ProvisionError("the server does not trust this root key (GET /v1/registry/root); run init-root "
                              "on this laptop, push the three public files and restart the server")
 
-    if dev is None:
+    if pub is not None:
+        device_pub = pub
+        label = o.label
+    elif dev is None:
         seed, _ = read_or_create_seed(repo / "secrets" / f"sim_{o.kind}.key")
         device_pub = ed25519.public_key(seed)
         # §5.2: a simulator is labelled so that the check can say so honestly. "laptop" is the microphone
@@ -338,11 +342,11 @@ def provision_device(o: DeviceOptions, root_seed: bytes, http, repo: Path = REPO
     device_id = device_pub[:8].hex()
 
     cert = build_cert(o, device_pub, root_seed, int(now()))
+    serial_lines = ([f"SETCAL {cal_cdb(o)}"] if o.kind == "badge" else []) + [
+        "SETCERT " + cert.hex(), "SETURL " + (o.url or str(http.base_url).rstrip("/"))]
     if dev is not None:
-        if o.kind == "badge":
-            _expect_ok(dev, f"SETCAL {cal_cdb(o)}")
-        _expect_ok(dev, "SETCERT " + cert.hex())
-        _expect_ok(dev, "SETURL " + (o.url or str(http.base_url).rstrip("/")))
+        for line in serial_lines:
+            _expect_ok(dev, line)
 
     _post(http, "/v1/registry/certs", {"cert": cert.hex(), "label": label})
     claim = ""
@@ -357,7 +361,8 @@ def provision_device(o: DeviceOptions, root_seed: bytes, http, repo: Path = REPO
     payload = sticker_payload(o.kind, device_id, claim, o.site)
     sticker = write_sticker(repo / STICKERS / f"{device_id}.png", payload, lines)
     return {"device_id": device_id, "kind": o.kind, "label": label, "sticker": str(sticker),
-            "claim_code": claim, "payload": payload, "cert": cert.hex()}
+            "claim_code": claim, "payload": payload, "cert": cert.hex(),
+            "serial": serial_lines if pub is not None else []}
 
 
 def provision_holder(badge_id: str, name: str, issuer: str, root_seed: bytes, http, repo: Path = REPO,
@@ -422,20 +427,33 @@ def run_device(args) -> int:
     check_options(o)
     root_seed = load_root_seed()
     dev = None
-    if not args.sim:
+    pub = None
+    if args.pub:
+        if args.sim or args.port:
+            raise ProvisionError("--pub replaces --port and --sim")
+        pub_hex = args.pub.strip().lower()
+        if len(pub_hex) != 64 or any(c not in "0123456789abcdef" for c in pub_hex):
+            raise ProvisionError("--pub is the 64-hex pub= from the device's INFO (after KEYGEN)")
+        pub = bytes.fromhex(pub_hex)
+    elif not args.sim:
         if not args.port:
-            raise ProvisionError("--port is required unless --sim")
+            raise ProvisionError("--port is required unless --sim or --pub")
         dev = SerialDevice(args.port)
         dev.wait_ready()
     try:
         with http_client(args.server, token) as http:
-            result = provision_device(o, root_seed, http, dev=dev)
+            result = provision_device(o, root_seed, http, dev=dev, pub=pub)
     finally:
         if dev is not None:
             dev.close()
     print(f"{result['kind']} {result['device_id']} provisioned{' (SIM)' if args.sim else ''}, "
           f"label {result['label'] or '-'}")
     print(f"sticker {result['sticker']}" + ("  (holds the claim code: keep it private)" if o.kind == "badge" else ""))
+    if result["serial"]:
+        print("send these lines to the device in its serial monitor (115200), one at a time; each answers OK, "
+              "then REBOOT:")
+        for line in result["serial"]:
+            print("  " + line)
     if o.kind == "badge" and o.uncalibrated and not args.sim:
         print("NOTE: UNCALIBRATED real badge: a transport test only. It sends signed records without sound levels;"
               " run tools/calibrate.py with a reference meter and provision again with --cal for real numbers.")
@@ -462,6 +480,8 @@ def main() -> int:
     d.add_argument("--type", required=True, choices=sorted(TYPES))
     d.add_argument("--port", help="serial port, e.g. /dev/ttyUSB0, COM3 or rfc2217://localhost:4000?ign_set_control")
     d.add_argument("--sim", action="store_true", help="key in secrets/sim_<type>.key instead of a device")
+    d.add_argument("--pub", help="the device's pub= from INFO after KEYGEN, when its serial port is on another "
+                                 "computer: registers it and prints the SETCERT and SETURL lines to send by hand")
     d.add_argument("--demo", action="store_true", help="DEMO certificate: interval 10 s, 1 minute = 1 hour")
     d.add_argument("--site", default=DEFAULT_SITE, help="station site code, at most 8 ASCII characters")
     d.add_argument("--outdoor", action="store_true", help="station in the sun (OUTDOOR flag, A-01)")
