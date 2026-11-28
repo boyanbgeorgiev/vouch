@@ -34,6 +34,7 @@ class Settings:
     mqtt_port: int
     mqtt_user: str
     mqtt_password: Optional[str]  # None: the MQTT subscriber stays off
+    demo_dir: Path = Path("data/demo")  # seeds of the demo devices (demo.py); empty or missing: no demo devices
 
 
 def _root_pub(env: dict) -> Optional[bytes]:
@@ -74,4 +75,5 @@ def load(env: Optional[dict] = None) -> Settings:
         mqtt_port=int(env.get("PSP_MQTT_PORT", "1883")),
         mqtt_user=env.get("PSP_MQTT_USER", "pasport-server"),
         mqtt_password=env.get("PSP_MQTT_PASSWORD") or None,
+        demo_dir=Path(env.get("PSP_DEMO_DIR") or Path(env.get("PSP_DATA_DIR", REPO_DIR / "data")) / "demo"),
     )

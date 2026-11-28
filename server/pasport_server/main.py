@@ -17,16 +17,18 @@ from starlette.routing import Match
 from . import clock, config, db, mqtt
 from .errors import STATUS_CODES, ApiError, error_response
 from .registry import router as registry_router
+from .demo import Demo
+from .demo import router as demo_router
 from .relay import router as relay_router
 from .site import router as site_router
 
 VERSION = "0.1.0"
-SPA_ROUTES = {"", "wallet", "board", "v", "site"}
+SPA_ROUTES = {"", "wallet", "board", "v", "site", "stage"}
 
 SECURITY_HEADERS = [
     (b"content-security-policy",
      b"default-src 'self'; img-src 'self' data: blob:; connect-src 'self'; script-src 'self'; "
-     b"style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+     b"style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; frame-src 'self'; "
      # TODO(SPEC): not in §8.5. qr-scanner (§10.2) starts its decoder as a blob: worker where the browser has
      # no BarcodeDetector (iOS Safari); without this the wallet's scanner is blocked there.
      b"worker-src 'self' blob:"),
@@ -161,9 +163,11 @@ def create_app(settings: Optional[config.Settings] = None) -> FastAPI:
         tasks = [asyncio.create_task(housekeeping(settings))]
         if settings.mqtt_password:
             tasks.append(asyncio.create_task(mqtt.run(settings)))
+        _app.state.demo.resume()
         try:
             yield
         finally:
+            await _app.state.demo.stop_task()
             for task in tasks:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -172,6 +176,7 @@ def create_app(settings: Optional[config.Settings] = None) -> FastAPI:
     app = FastAPI(title="Pasport", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None,
                   lifespan=lifespan)
     app.state.settings = settings
+    app.state.demo = Demo(settings)
 
     @app.exception_handler(ApiError)
     async def _api_error(_request: Request, exc: ApiError):
@@ -198,6 +203,7 @@ def create_app(settings: Optional[config.Settings] = None) -> FastAPI:
     app.include_router(registry_router)
     app.include_router(site_router)
     app.include_router(relay_router)
+    app.include_router(demo_router)
 
     if settings.web_dist.is_dir():
         app.mount("/", WebApp(directory=settings.web_dist, html=True), name="web")

@@ -12,9 +12,15 @@ import { publicKey } from "../src/core/ed25519";
 import { dayOrder, mth } from "../src/core/merkle";
 import { packetBody, packetHash, signPacket } from "../src/core/packet";
 import { CLOTHING_CAV, WORKLOAD_M } from "../src/core/wbgt";
-import bg from "../src/i18n/bg.json";
-import en from "../src/i18n/en.json";
+import baseBg from "../src/i18n/bg.json";
+import baseEn from "../src/i18n/en.json";
+import stageBg from "../src/i18n/stage.bg.json";
+import stageEn from "../src/i18n/stage.en.json";
 import { translate } from "../src/i18n";
+
+// the stage's texts (D-11) are in their own files and are merged in i18n/index.tsx
+const bg: Record<string, string> = { ...baseBg, ...stageBg };
+const en: Record<string, string> = { ...baseEn, ...stageEn };
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sources(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
@@ -47,6 +53,12 @@ describe("i18n (AC-08)", () => {
     for (const x of ["yours", "public", "choice"]) used.add(`onb.${x}.title`), used.add(`onb.${x}.text`);
     for (const x of ["freetsa", "digicert"]) used.add(`tsa.${x}`);
     for (const x of ["sim", "laptop"]) used.add(`verify.sim.${x}`);
+    for (let n = 1; n <= 8; n++) used.add(`stage.s${n}.title`), used.add(`stage.s${n}.todo`);
+    for (const n of [1, 2, 3, 5, 6, 7, 8]) used.add(`stage.s${n}.done`);
+    for (const x of ["devices", "site", "relay", "phone", "tsa", "doctor"]) used.add(`stage.party.${x}`);
+    for (const x of ["quiet", "site", "hammer"]) used.add(`stage.world.noise.${x}`);
+    for (const x of ["room", "hot", "extreme"]) used.add(`stage.world.heat.${x}`);
+    for (const x of ["root", "station_key", "station_cert", "badge_key", "badge_cert"]) used.add(`stage.s1.missing.${x}`);
     const missing = [...used].filter((k) => !(k in bg) || !(k in en)).sort();
     expect(missing).toEqual([]);
     expect(used.size).toBeGreaterThan(200);

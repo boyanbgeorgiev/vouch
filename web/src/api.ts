@@ -65,6 +65,27 @@ export interface TsaTokenDto {
   gen_time: number;
 }
 
+export interface DemoStateDto {
+  configured: boolean;
+  /** why the demo devices cannot run: root, station_key, station_cert, badge_key, badge_cert */
+  missing: string[];
+  running: boolean;
+  until: number | null;
+  noise: string;
+  heat: string;
+  noise_levels: Record<string, number>;
+  heat_levels: string[];
+  station_id: string | null;
+  badge_id: string | null;
+  interval_s: number | null;
+  station_on_site: boolean;
+  badge_paired: boolean;
+  holder_card: boolean;
+  sent: { station: number; badge: number };
+  last: { station: number | null; badge: number | null };
+  note: string | null;
+}
+
 export function createApi(base = "", fetchImpl: FetchLike = (i, init) => fetch(i, init)) {
   const call = async (path: string, init?: RequestInit): Promise<Response> => {
     const r = await fetchImpl(base + path, { cache: "no-store", ...init });
@@ -92,6 +113,14 @@ export function createApi(base = "", fetchImpl: FetchLike = (i, init) => fetch(i
       send<unknown>("PUT", `/v1/site/teams/${teamId}`, team, bearer(token)),
     bankrupt: (token: string) => send<{ deleted: boolean }>("POST", "/v1/site/admin/bankrupt", { confirm: "FALIT" }, bearer(token)),
     resetDemo: (token: string) => send<unknown>("POST", "/v1/site/admin/reset-demo", {}, bearer(token)),
+    // demo devices inside the backend (D-11); everything but the state needs the admin token
+    demoState: () => get<DemoStateDto>("/v1/demo/state"),
+    demoStart: (token: string, body: { noise?: string; heat?: string; minutes?: number }) => send<DemoStateDto>("POST", "/v1/demo/start", body, bearer(token)),
+    demoStop: (token: string) => send<DemoStateDto>("POST", "/v1/demo/stop", {}, bearer(token)),
+    demoLevels: (token: string, body: { noise?: string; heat?: string }) => send<DemoStateDto>("POST", "/v1/demo/levels", body, bearer(token)),
+    demoClaim: (token: string) => send<{ device_id: string; claim_code: string; payload: string }>("POST", "/v1/demo/claim", {}, bearer(token)),
+    demoHolderCard: (token: string) => get<{ card: string }>("/v1/demo/holder-card", bearer(token)),
+    relayReset: (token: string) => send<unknown>("POST", "/v1/relay/admin/reset-demo", {}, bearer(token)),
     // relay
     pair: (deviceId: string, claimCode: string, recipientPub?: Uint8Array) =>
       send<{ inbox_id: string; inbox_token: string }>("POST", "/v1/relay/pair", {

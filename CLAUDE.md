@@ -34,7 +34,7 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
 - `docs/plan.md`: the original "План" tab. It is older than the spec, and the spec wins (SPEC §4.9 lists what changed).
 - `docs/spec-addendum-holder.md`: SPEC v1.1, the badge holder (D-09 attestation signed by the root, `holders` in D-04,
   K-06 step j, codes E-14, W-14..W-16, I-03). The share never carries the name: the doctor types it on /v.
-- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-10 and every contract change after H+3.
+- `docs/decisions.md`: answers to Q-01..Q-07, team decisions D-00..D-11 and every contract change after H+3.
   D-00: we build Vouch (then called Pasport) with Black Ball as its first module. D-01: the app is served at https://passport.stampr.eu
   from this host; devices use HTTPS over the hotspot's mobile data, not LAN HTTP (deviates from SPEC §2.3 and §7.6;
   formats unchanged). D-03: the boards are on USB at the laptop in the venue. Upload, on-board tests and the serial
@@ -46,6 +46,10 @@ Everything above this heading is SPEC §10.4 verbatim. This section was added du
   here unless Boyan asks.
   D-06: devices send packets over MQTT (wss://passport.stampr.eu/mqtt) to Mosquitto on this host; spec/mqtt.md
   is the contract. The backend subscriber (S1.2) uses aiomqtt with PSP_MQTT_* from the server env file.
+  D-11: `/stage` (web/src/apps/stage) is the front door on wide screens: an 8-step script, the real wallet and
+  check pages in frames, and "под капака" with the real bytes. Demo devices run inside the backend
+  (server/pasport_server/demo.py, /v1/demo/*, seeds in PSP_DEMO_DIR). A step is done only when the system says so.
+  PRODUCT.md is the design brief. Stage texts are in web/src/i18n/stage.{bg,en}.json.
   D-10: the product is called Vouch. The UI never says "паспорт": the worker's record is "история" / "history".
 - `docs/setup.md`: the installed toolchain (Python 3.12 venv at `.venv`, PlatformIO in `~/.platformio`,
   npm cache), the proposed version locks, the applied Apache proxy and the TLS root for the firmware.

@@ -37,7 +37,7 @@ def test_error_shape(client):
 
 def test_security_headers(client):
     h = client.get("/v1/health").headers
-    assert "frame-ancestors 'none'" in h["content-security-policy"]
+    assert "frame-ancestors 'self'" in h["content-security-policy"]  # D-11: only our own stage frames the pages
     assert h["referrer-policy"] == "no-referrer"
     assert h["x-content-type-options"] == "nosniff"
     assert h["permissions-policy"] == "camera=(self)"

@@ -3,10 +3,13 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import bg from "./bg.json";
 import en from "./en.json";
+import stageBg from "./stage.bg.json";
+import stageEn from "./stage.en.json";
 
 export type Lang = "bg" | "en";
 export const LANGS: Lang[] = ["bg", "en"];
-const DICTS: Record<Lang, Record<string, string>> = { bg, en };
+// the stage's texts (D-11) are in their own files: they are many and change together
+const DICTS: Record<Lang, Record<string, string>> = { bg: { ...bg, ...stageBg }, en: { ...en, ...stageEn } };
 const STORAGE_KEY = "pasport.lang";
 
 export function detectLang(): Lang {

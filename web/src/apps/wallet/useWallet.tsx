@@ -23,6 +23,18 @@ export interface WalletState {
   syncNow: () => Promise<void>;
 }
 
+/** Another page of this origin changed the wallet's data: re-read it. */
+export const WALLET_CHANNEL = "pasport-wallet";
+/** The wallet finished a sync: pages that only watch it (the stage) re-read now. */
+export const WALLET_SYNCED = "pasport-wallet-synced";
+
+function announceSync(): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  const c = new BroadcastChannel(WALLET_SYNCED);
+  c.postMessage("synced");
+  c.close();
+}
+
 const Ctx = createContext<WalletState | null>(null);
 export const useWallet = (): WalletState => {
   const v = useContext(Ctx);
@@ -73,6 +85,7 @@ export function WalletProvider({ children, fallback, failed }: { children: React
     } finally {
       busy.current = false;
       await refresh();
+      announceSync();
     }
   }, [deps, refresh]);
 
@@ -91,10 +104,14 @@ export function WalletProvider({ children, fallback, failed }: { children: React
     const a = setInterval(tick, 5000);
     const b = setInterval(info, 30000);
     document.addEventListener("visibilitychange", tick);
+    // the stage (D-11) acts on the same wallet from the page around this frame and says so here
+    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(WALLET_CHANNEL);
+    if (channel) channel.onmessage = () => void refresh().then(tick);
     return () => {
       clearInterval(a);
       clearInterval(b);
       document.removeEventListener("visibilitychange", tick);
+      channel?.close();
     };
   }, [deps, refresh, syncNow]);
 
