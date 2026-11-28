@@ -288,4 +288,5 @@ What a process did, one line each: a square mark (✓ green, ✕ red, … dashed
 - **Don't** use emoji or symbol characters as icons for navigation. Icons are drawn, one stroke weight. The four status glyphs (✓ ! ✕ ■) are text and are the exception.
 - **Don't** put a second Display number on a screen, or two primary buttons.
 - **Don't** write em dashes in new copy, exclamation marks, or "просто", "лесно", "мощен". The three board strings quoted by SPEC §9.5 keep their dash.
+- **Don't** carry the deck's licence into the product. `/pitch` is the one place where the palette runs at full strength (whole slides in Ink or Ember, status colours as fields, entrance motion), because it is read once, from the back of a hall. It still takes every value from the tokens and still has no gradients or shadows.
 - **Don't** stretch, recolour or redraw the logo; the files in `docs/brand/vouch-logo/` are the only source.

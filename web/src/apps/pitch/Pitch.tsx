@@ -141,14 +141,15 @@ export default function Pitch() {
   const count = slide.appendix ? `ПРИЛОЖЕНИЕ ${label(index)}` : `${label(index)} / ${String(MAIN.length).padStart(2, "0")}`;
 
   return (
-    <div className={notes ? "pitch pitch-notes" : "pitch"}>
+    <div className={notes ? "pitch pitch-notes" : "pitch"} data-tone={slide.tone ?? "paper"}>
       <main className="pt-slide" aria-label={slide.title}>
         <header className="pt-head">
-          <img src="/brand/vouch-mark.svg" alt="" aria-hidden="true" />
+          <img src={slide.tone === "ink" ? "/brand/vouch-mark-white.svg" : "/brand/vouch-mark.svg"} alt="" aria-hidden="true" />
           <span className="pt-sec">{slide.sec}</span>
           <span className="pt-count">{count}</span>
         </header>
-        <div className="pt-body">{slide.body({ openDemo: toggleDemo })}</div>
+        {/* a new key per slide: its entrance plays again each time it is opened */}
+        <div className="pt-body" key={slide.id}>{slide.body({ openDemo: toggleDemo })}</div>
         <footer className="pt-foot">
           <span className="pt-src">{slide.src ?? ""}</span>
           {showClock && started !== null ? (

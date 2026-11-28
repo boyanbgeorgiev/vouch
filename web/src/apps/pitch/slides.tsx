@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The slides of /pitch: what is on the screen, what is said, and when. Every number carries its source
 // (docs/pitch-prep.md); a number without a source does not go on a slide. The speaking plan is docs/pitch.md.
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Live, Seal, Status } from "../../ui/ui";
+import { Status } from "../../ui/ui";
 
 export interface SlideDef {
   id: string;
@@ -20,6 +20,8 @@ export interface SlideDef {
   src?: string;
   body: (p: { openDemo: () => void }) => ReactNode;
   appendix?: boolean;
+  /** the ground of the slide: paper unless said */
+  tone?: "ink" | "ember";
 }
 
 /** The QR code of the jury's keychain: the same short address, drawn in the page's own ink and paper. */
@@ -43,31 +45,69 @@ function Qr({ label }: { label: string }) {
 
 const T = ({ children }: { children: ReactNode }) => <sub>{children}</sub>;
 
+/** The place of an element in its slide's entrance: 130 ms per step (pitch.css, .an). */
+const i = (n: number) => ({ "--i": n }) as CSSProperties;
+
+/** A number that counts up to its value when the slide opens. With reduced motion it is simply there. */
+function Count({ to, from = 0, ms = 1100, delay = 250 }: { to: number; from?: number; ms?: number; delay?: number }) {
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [v, setV] = useState(still ? to : from);
+  useEffect(() => {
+    if (still) return;
+    let raf = 0;
+    const t0 = performance.now() + delay;
+    const tick = (t: number) => {
+      const k = Math.min(1, Math.max(0, (t - t0) / ms));
+      setV(Math.round(from + (to - from) * (1 - (1 - k) ** 3)));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to, from, ms, delay, still]);
+  return <>{String(v).replace(/\B(?=(\d{3})+$)/g, "\u00a0")}</>;
+}
+
+/** One stroke weight, drawn here, like the icons of the app. */
+const ICONS = {
+  ball: <><circle className="f" cx="24" cy="19" r="12" /><path d="M24 31v10M15 42h18" /></>,
+  server: <><rect x="9" y="9" width="30" height="12" rx="2" /><rect x="9" y="27" width="30" height="12" rx="2" /><path d="M15 15h.01M15 33h.01" /></>,
+  board: <><rect x="6" y="8" width="36" height="26" rx="2" /><path d="M12 15h24M12 21h24M12 27h14M24 34v7M16 42h16" /></>,
+  badge: <><rect x="13" y="6" width="22" height="36" rx="5" /><circle className="f" cx="24" cy="19" r="4" /><path d="M17 30c2 2.500 4.500 3.500 7 3.500s5-1 7-3.500" /></>,
+  relay: <><rect x="6" y="12" width="36" height="25" rx="2" /><path d="m6 14 18 13 18-13" /></>,
+  phone: <><rect x="14" y="4" width="20" height="40" rx="4" /><path d="M21 38h6" /></>,
+  hash: <path d="M18 8l-4 32M34 8l-4 32M9 18h32M7 30h32" />,
+  stamp: <><circle cx="24" cy="24" r="16" /><path d="m16 24 6 6 11-12" /></>,
+  check: <><rect x="6" y="8" width="36" height="30" rx="3" /><path d="M6 16h36M16 27l5 5 10-10" /></>,
+} as const;
+
+const FLOW: { name: string; who: string; cls: string; nodes: [keyof typeof ICONS, string, string][] }[] = [
+  { name: "Обектът", who: "публичен", cls: "", nodes: [["ball", "Черна топка", "мери жегата: WBGT"], ["server", "Сървър на обекта", "само това държи фирмата"], ["board", "Табло", "кой екип да почива"]] },
+  { name: "Тялото", who: "твое", cls: "pt-flow-body", nodes: [["badge", "Значка", "мери шума, не записва звук"], ["relay", "Реле на синдиката", "трие след доставка"], ["phone", "Портфейл", "телефонът на работника"]] },
+  { name: "Доказателството", who: "оцелява", cls: "pt-flow-proof", nodes: [["hash", "Отпечатък на деня", "32 байта"], ["stamp", "Времеви печат", "B-Trust, БОРИКА"], ["check", "Проверка", "в браузъра на лекаря"]] },
+];
+
 export const SLIDES: SlideDef[] = [
   {
     id: "cover",
+    tone: "ink",
     sec: "LiberHack Ed. 2",
     title: "Vouch",
     secs: 10,
     cue: "Ключодържателите са раздадени преди началото. Топката и значката са на масата.",
     say: ["Добър ден. Ние сме Vouch. Ключодържателят пред вас води към живата ни платформа. Сканирайте го, докато говорим."],
     body: () => (
-      <>
-        <div className="pt-cover">
-          <div>
-            <img className="pt-cover-logo" src="/brand/vouch-logo.svg" alt="Vouch" />
-            <h1>Подписан запис за шума и жегата на работа.</h1>
-            <p className="pt-lead">Обектът е публичен. Тялото е твое. Доказателството оцелява.</p>
-          </div>
-          <Qr label="Ключодържателят води тук" />
+      <div className="pt-end">
+        <div>
+          <img className="pt-cover-logo an" src="/brand/vouch-logo-white.svg" alt="Vouch" />
+          <h1 className="pt-mega" style={{ marginTop: "0.7em" }}>
+            <span className="an" style={i(2)}>Обектът е публичен.</span>
+            <span className="an" style={i(4)}>Тялото е твое.</span>
+            <span className="an pt-ember" style={i(6)}>Доказателството оцелява.</span>
+          </h1>
+          <p className="pt-big an" style={i(9)}>Подписан запис за шума и жегата на работа.</p>
         </div>
-        <dl className="pt-fields">
-          <div><dt>Какво е</dt><dd>станция, значка, портфейл, проверка</dd></div>
-          <div><dt>За кого</dt><dd>строителния работник</dd></div>
-          <div><dt>Състояние</dt><dd>работи на живо</dd></div>
-          <div><dt>Код</dt><dd>отворен, AGPL-3.0</dd></div>
-        </dl>
-      </>
+        <div className="an-pop" style={i(8)}><Qr label="Ключодържателят води тук" /></div>
+      </div>
     ),
   },
   {
@@ -79,42 +119,41 @@ export const SLIDES: SlideDef[] = [
       "Това е Иван. На 25 хваща къртача. Къртачът е 94 децибела. При това ниво за един час Иван поема целия шум, който нормата допуска за осемчасов ден.",
       "Той кърти двайсет години. На 50 вече не чува и трябва да докаже на какво е бил изложен. Измерванията, ако изобщо ги е имало, са били при фирмата. А фирмата отдавна я няма.",
     ],
-    src: "Директива 2003/10/ЕО и Наредба № 6/2005: 100 % доза = 85 dB(A) за 8 h. Възраст при диагнозата 48–54,6 г. в едно изследване (PMC6924191). Иван е пример, не реален човек.",
+    src: "Директива 2003/10/ЕО и Наредба № 6/2005: 100 % доза = 85 dB(A) за 8 h, +3 dB = двойна доза. Възраст при диагнозата 48–54,6 г. в едно изследване (PMC6924191). Иван е пример, не реален човек.",
     body: () => (
       <>
-        <h1 className="pt-title">Иван е на 25 и държи къртач.</h1>
-        <div className="pt-cols pt-cols-wide">
-          <div>
-            <p className="pt-fig" style={{ fontSize: "8.6em" }}>94<small>dB(A)</small></p>
-            <p className="pt-cap" style={{ maxWidth: "22em" }}>За един час поема целия шум, допустим за осемчасов работен ден.</p>
-            <div className="pt-life" role="img" aria-label="От 25 до 45 години: двайсет години с къртача. На 50: увреден слух.">
-              <div className="pt-life-span" />
-              <div className="pt-life-line" />
-              <div className="pt-at pt-at-l"><b>25 г.</b><i /><span>хваща къртача</span></div>
-              <div className="pt-at pt-at-m"><b>45 г.</b><i /><span>двайсет години по-късно</span></div>
-              <div className="pt-at pt-at-r"><b>50 г.</b><i /><span>увреден слух</span></div>
+        <h1 className="pt-title an">Иван е на 25 и държи къртач.</h1>
+        <div className="pt-cols pt-cols-2" style={{ marginTop: "1.2em", flex: "none" }}>
+          <div className="an" style={i(1)}>
+            <p className="pt-fig pt-fig-xl"><Count from={60} to={94} /><small>dB(A)</small></p>
+            <div className="pt-dose">
+              <div className="pt-dose-top"><span className="pt-label">Дневна доза шум</span><b>100 % за 1 час</b></div>
+              <div className="pt-dose-track"><i /></div>
             </div>
           </div>
-          <div className="pt-col">
-            <span className="pt-label">Кога се изчерпва дневната доза шум</span>
-            <table className="pt-ladder">
-              <tbody>
-                <tr><td>85 dB(A)</td><td>8 часа</td></tr>
-                <tr><td>88 dB(A)</td><td>4 часа</td></tr>
-                <tr><td>91 dB(A)</td><td>2 часа</td></tr>
-                <tr className="pt-on"><td>94 dB(A) · къртач</td><td>1 час</td></tr>
-                <tr><td>97 dB(A)</td><td>30 минути</td></tr>
-              </tbody>
-            </table>
-            <p className="pt-lead" style={{ fontSize: "1.45em" }}><span className="pt-strong">+3 dB = двойна доза.</span> Децибелите са логаритмични.</p>
+          <div className="an" style={i(2)}>
+            <span className="pt-label">За колко време се изчерпва дозата</span>
+            <div className="pt-bars">
+              {([["85 dB(A)", 100, "8 ч"], ["88 dB(A)", 50, "4 ч"], ["91 dB(A)", 25, "2 ч"], ["94 dB(A)", 12.5, "1 ч"], ["97 dB(A)", 6.25, "30 мин"]] as const).map(([db, w, t], n) => (
+                <div key={db} className={n === 3 ? "pt-bar pt-bar-on" : "pt-bar"}><span>{db}</span><span><i className="an-x" style={{ width: `${w}%`, ...i(4 + n) }} /></span><b>{t}</b></div>
+              ))}
+            </div>
           </div>
         </div>
-        <p className="pt-say">На 50 трябва да докаже на какво е бил изложен на 25. Записите са били при фирмата.</p>
+        <div className="pt-life an" style={i(6)} role="img" aria-label="От 25 до 45 години: двайсет години с къртача. На 50: увреден слух.">
+          <div className="pt-life-span an-x" style={i(9)} />
+          <div className="pt-life-line" />
+          <div className="pt-at pt-at-l"><b>25 г.</b><i /><span>хваща къртача</span></div>
+          <div className="pt-at pt-at-m"><b>45 г.</b><i /><span>двайсет години по-късно</span></div>
+          <div className="pt-at pt-at-r"><b>50 г.</b><i /><span>не чува</span></div>
+        </div>
+        <p className="pt-say an" style={i(22)}>На 50: <span className="pt-prove">„Докажи.“</span> Записите са били при фирмата.</p>
       </>
     ),
   },
   {
     id: "evidence",
+    tone: "ink",
     sec: "Проблемът · доказателството изчезва",
     title: "Признати професионални болести в България за 2024 г.: 11",
     secs: 20,
@@ -122,84 +161,89 @@ export const SLIDES: SlideDef[] = [
       "Това не е рядък случай. През 2019 година в България е закрито почти всяко трето предприятие, най-високият дял в Европейския съюз.",
       "А за цялата 2024 година в страната са признати единайсет случая на професионална болест. Във Франция са над петдесет хиляди. Българите не са по-здрави. Липсва доказателството.",
     ],
-    src: "НОИ, професионални болести 2009–2024. Франция: годишен доклад за 2024 г. (около 90 % мускулно-скелетни). Евростат: закрити предприятия, всички сектори. Проверки на ГИТ за 2024 г. „Около 400 пъти“ е наша сметка.",
+    src: "НОИ, 2009–2024. Франция: годишен доклад за 2024 г. (около 90 % мускулно-скелетни). Евростат: закрити предприятия, всички сектори, средно за ЕС 8,3 %. „Около 400 пъти“ е наша сметка; квадратите са в този мащаб.",
     body: () => (
       <>
-        <h1 className="pt-title">Признати професионални болести в цяла България за 2024 г.</h1>
-        <div className="pt-cols pt-cols-fig">
+        <div className="pt-vs">
           <div>
-            <p className="pt-fig">11</p>
-            <p className="pt-cap">случая. През 2022 г. са три.</p>
+            <span className="pt-label an">България · 2024</span>
+            <p className="pt-fig pt-fig-xl pt-ember an" style={i(1)}><Count to={11} ms={700} /></p>
+            <p className="pt-cap an" style={i(2)}>признати професионални болести в цялата страна</p>
           </div>
-          <dl className="pt-rows">
-            <div><dt>Франция, 2024</dt><dd><b>50 598</b><span>на глава от населението: около 400 пъти повече</span></dd></div>
-            <div><dt>Закрити предприятия, България, 2019</dt><dd><b>29,5 %</b><span>най-високият дял в ЕС, където средното е 8,3 %</span></dd></div>
-            <div><dt>Без трудов договор на строежи, 2024</dt><dd><b>1 055</b><span>работници, открити при проверки</span></dd></div>
-          </dl>
+          <div className="pt-squares">
+            <i className="pt-sq-s an-pop" style={i(3)} />
+            <div className="pt-sq-l an-pop" style={i(6)}>
+              <span className="pt-label">Франция · 2024</span>
+              <b><Count to={50598} ms={1400} delay={1100} /></b>
+              <p>На глава от населението: около 400 пъти повече.</p>
+            </div>
+          </div>
         </div>
-        <p className="pt-say">Веригата за признаване е скъсана на няколко места. Поправяме едно звено: доказателството за експозицията.</p>
+        <div className="pt-firms an" style={i(9)}>
+          <div className="pt-firms-row">{Array.from({ length: 10 }, (_, n) => <i key={n} className={n >= 7 ? "pt-off" : undefined} style={i(n - 7)} />)}</div>
+          <b>29,5 %</b>
+          <p>от фирмите в България са закрити само за 2019 г. Най-много в ЕС.</p>
+        </div>
       </>
     ),
   },
   {
     id: "heat",
+    tone: "ember",
     sec: "Проблемът · жегата",
     title: "Опасната жега не идва само с червения код.",
     secs: 15,
     say: ["Същото е с жегата. Девет от десет излагания на опасна жега на работа са извън горещите вълни, когато никой не спира работата. Обикновеният термометър не показва риска. А обща максимална температура за работа в Европейския съюз няма."],
-    src: "МОТ, 2024: излагане на прекомерна жега извън горещите вълни. ISGlobal / Nature Medicine: лято 2024 г., цялото население на България, не само работещите. ГИТ; Наредба № РД-07-3 от 2014 г.",
+    src: "МОТ, 2024: излагане на прекомерна жега извън горещите вълни. ISGlobal / Nature Medicine: лято 2024 г., цялото население на България, не само работещите.",
     body: () => (
       <>
-        <h1 className="pt-title">Опасната жега не идва само с червения код.</h1>
-        <div className="pt-cols pt-cols-fig">
-          <div>
-            <p className="pt-fig">9<small>от 10</small></p>
-            <p className="pt-cap">излагания на прекомерна жега на работа са извън горещите вълни.</p>
+        <h1 className="pt-title an">Опасната жега не идва само с червения код.</h1>
+        <div className="pt-dots" role="img" aria-label="Девет от десет">{Array.from({ length: 10 }, (_, n) => <i key={n} className={n === 9 ? "an-pop pt-off" : "an-pop"} style={i(1 + n)} />)}</div>
+        <div className="pt-heat">
+          <p className="pt-fig an" style={i(8)}><Count to={9} ms={900} delay={300} /><small>от 10</small></p>
+          <div className="an" style={i(10)}>
+            <p className="pt-big">излагания на опасна жега на работа са <b>извън</b> горещите вълни.</p>
+            <p className="pt-fact"><b>530 на милион</b>смъртни случая от жега в България, лято 2024</p>
+            <p className="pt-fact"><b>0</b>общи правила в ЕС за максимална температура на работа</p>
           </div>
-          <dl className="pt-rows">
-            <div><dt>България, лято 2024</dt><dd><b>530 на милион</b><span>смъртни случая, свързани с жегата. Второ място в Европа, за цялото население.</span></dd></div>
-            <div><dt>Правилата</dt><dd>В ЕС няма обща максимална температура за работа.<span>В България инспекцията препоръчва мерки, а работодателят преценява сам.</span></dd></div>
-            <div><dt>Термометърът</dt><dd>При 33 °C може да е „нормално“, може да е „стоп“.<span>Зависи от влагата, слънцето и тежестта на работата. Това мери WBGT.</span></dd></div>
-          </dl>
         </div>
-        <p className="pt-say">Забрана по часове не стига. Трябва измерване на самия обект.</p>
       </>
     ),
   },
   {
     id: "two",
     sec: "Решението",
-    title: "Един уред на обекта, една значка на рамото. Две ползи.",
+    title: "Една станция. Една значка. Две ползи.",
     secs: 20,
     say: [
       "Vouch прави две неща. Днес, по време на смяната: станцията мери истинската жега и таблото казва кой екип да почива, а значката показва на работника шума, който поема.",
       "И за след двайсет години: всеки ден става подписан запис, който е в неговия телефон и който лекар може да провери сам.",
     ],
-    src: "Режимите са от живото табло при WBGT 30,9 °C. Границите са по NIOSH / ACGIH и не са българска норма. Не е медицински съвет.",
+    src: "Режимите са от живото табло при WBGT 30,9 °C: минути работа / минути почивка на час. Границите са по NIOSH / ACGIH, не са българска норма. Не е медицински съвет.",
     body: () => (
       <>
-        <h1 className="pt-title">Един уред на обекта, една значка на рамото. Две ползи.</h1>
-        <div className="pt-cols pt-cols-2">
-          <div className="pt-col">
-            <span className="pt-label">Днес · по време на смяната</span>
-            <p className="pt-lead" style={{ margin: "0.6em 0 0.7em" }}>Черната топка мери истинската жега. Таблото казва кой екип да почива.</p>
-            <div className="pt-team"><span>Екип А <small>· лека работа</small></span><Status tone="red">55 мин работа / 5 почивка</Status></div>
-            <div className="pt-team"><span>Екип Б <small>· тежка работа</small></span><Status tone="red">10 мин работа / 50 почивка</Status></div>
-            <div className="pt-team"><span>Нови <small>· още несвикнали</small></span><Status tone="black">СТОП</Status></div>
-            <p className="pt-lead" style={{ fontSize: "1.4em" }}>Значката мери шума и телефонът показва дозата за деня. Таблото показва екипи, никога хора.</p>
+        <h1 className="pt-title an">Една станция. Една значка. Две ползи.</h1>
+        <div className="pt-split">
+          <div className="pt-half an" style={i(1)}>
+            <span className="pt-label">Днес · на смяната</span>
+            <h2>Кой екип да почива</h2>
+            <div className="pt-brow tone-bg-red an-x" style={i(3)}><span>Екип А · лека работа</span><b>55 / 5</b></div>
+            <div className="pt-brow tone-bg-red an-x" style={i(4)}><span>Екип Б · тежка работа</span><b>10 / 50</b></div>
+            <div className="pt-brow tone-bg-black an-x" style={i(5)}><span>Нови · несвикнали</span><b>СТОП</b></div>
+            <p>И дозата шум, на живо в телефона на работника.</p>
           </div>
-          <div className="pt-col">
-            <span className="pt-label">След 20 години · дългосрочният запис</span>
-            <p className="pt-lead" style={{ margin: "0.6em 0 0" }}>Всеки ден е подписан от уреда, носи времеви печат и е в телефона на работника.</p>
+          <div className="pt-half pt-dark an" style={i(2)}>
+            <span className="pt-label">След 20 години</span>
+            <h2>Запис, който лекарят проверява сам</h2>
             <div className="pt-verdict">
-              <div className="pt-verdict-top"><b>28.11.2026 г.</b><Seal>Печат ✓ B-Trust</Seal><Status tone="green">ПОТВЪРДЕН</Status></div>
+              <div className="pt-verdict-top"><b>28.11.2026 г.</b><span className="an-pop" style={i(9)}><Status tone="green">ПОТВЪРДЕН</Status></span></div>
               <dl>
                 <div><dt>Доза шум</dt><dd>293 %</dd></div>
                 <div><dt>Най-висок WBGT</dt><dd>31,0 °C</dd></div>
-                <div><dt>Проверено</dt><dd>в браузъра на лекаря</dd></div>
               </dl>
+              <span className="seal an-stamp" style={i(12)}>Печат ✓ B-Trust</span>
             </div>
-            <p className="pt-lead" style={{ fontSize: "1.4em" }}>Лекарят сканира един QR код. Без профил, без фирмата и без нас.</p>
+            <p>Подписан от уреда. В телефона на работника. Без фирмата и без нас.</p>
           </div>
         </div>
       </>
@@ -215,35 +259,27 @@ export const SLIDES: SlideDef[] = [
       "Това е Черната топка: черен глобус, мокър термометър, температура и влажност. Стои на обекта и данните ѝ са публични.",
       "Това е значката: микрофон на рамото. Не записва звук, само числа. Те са лични и минават през реле при синдиката право към телефона на работника. Всяко устройство подписва записите си със собствен ключ.",
     ],
-    src: "Двете устройства са ESP32. Микрофон INMP441, 48 kHz. Таен ключ Ed25519 във всяко устройство. Релето трие записа при доставка, най-късно след 72 часа.",
+    src: "Двете устройства са ESP32. Таен ключ Ed25519 във всяко устройство. Релето трие записа при доставка, най-късно след 72 часа. Записът на значката носи отпечатъка на записа на станцията от същия момент.",
     body: () => (
-      <>
-        <h1 className="pt-title pt-title-s" style={{ maxWidth: "none", fontSize: "2.55em" }}>Обектът е публичен. Тялото е твое. Доказателството оцелява.</h1>
-        <div className="pt-lanes">
-          <div className="pt-lane">
-            <div className="pt-lane-name"><b>Обектът</b><span>публичен · на работодателя</span></div>
-            <div className="pt-node"><b>Черна топка</b><p>Черен глобус, мокър термометър, въздух и влажност.</p><small>мери жегата: WBGT</small></div>
-            <div className="pt-node"><b>Сървър на обекта</b><p>Пази подписаните записи за жегата.</p><small>единственото, което фирмата държи</small></div>
-            <div className="pt-node"><b>Табло на бригадира</b><p>Казва кой екип да почива и колко.</p><small>екипи, никога хора</small></div>
+      <div className="pt-flow">
+        {FLOW.map((lane, l) => (
+          <div key={lane.name} className={`pt-flow-lane ${lane.cls} an`} style={i(l * 3)}>
+            <div className="pt-flow-name"><b>{lane.name}</b><span>{lane.who}</span></div>
+            {lane.nodes.map(([icon, name, what], n) => (
+              <div key={name} className="pt-fnode an-fade" style={i(l * 3 + n * 2 + 2)}>
+                <span className="pt-arrow an-x" style={i(l * 3 + n * 2 + 2)}><i style={i(n)} /></span>
+                <span className="pt-icon"><svg viewBox="0 0 48 48" aria-hidden="true">{ICONS[icon]}</svg></span>
+                <span><b>{name}</b><small>{what}</small></span>
+              </div>
+            ))}
           </div>
-          <div className="pt-lane">
-            <div className="pt-lane-name"><b>Тялото</b><span>лично · на работника</span></div>
-            <div className="pt-node"><b>Значка</b><p>Микрофон на рамото. Не записва звук, само числа.</p><small>мери шума: dB(A)</small></div>
-            <div className="pt-node"><b>Реле на синдиката</b><p>Пощенска кутия: трие записа, щом телефонът го получи.</p><small>не е при фирмата</small></div>
-            <div className="pt-node"><b>Портфейл</b><p>Телефонът на работника. Тук е цялата му история.</p><small>работи и без мрежа</small></div>
-          </div>
-          <div className="pt-lane">
-            <div className="pt-lane-name"><b>Доказателството</b><span>независимо · оцелява</span></div>
-            <div className="pt-node"><b>Отпечатък на деня</b><p>Един код от 32 байта за всички записи от смяната.</p><small>записът на значката е вързан към този на станцията</small></div>
-            <div className="pt-node"><b>Времеви печат</b><p>Квалифициран, от B-Trust на БОРИКА.</p><small>службата вижда само отпечатъка</small></div>
-            <div className="pt-node"><b>Проверка</b><p>QR код. Браузърът на лекаря проверява сам.</p><small>без профил, без фирмата, без нас</small></div>
-          </div>
-        </div>
-      </>
+        ))}
+      </div>
     ),
   },
   {
     id: "live",
+    tone: "ink",
     sec: "На живо",
     title: "Сега на живо",
     secs: 93,
@@ -257,26 +293,19 @@ export const SLIDES: SlideDef[] = [
     ],
     src: "Демо режим: записите идват на 10 секунди и 1 минута се брои за 1 час. Времевите печати са истински и с истински дати.",
     body: ({ openDemo }) => (
-      <>
-        <h1 className="pt-title"><span className="pt-now"><Live label="на живо" /> Сега на живо</span></h1>
-        <div className="pt-live">
-          <ol className="pt-steps">
-            <li><span>01</span><span>Смяната тече<small>къртачът вдига дозата, жегата сменя режима на екипите</small></span></li>
-            <li><span>02</span><span>Денят се запечатва<small>един отпечатък, един квалифициран времеви печат</small></span></li>
-            <li><span>03</span><span>Фирмата фалира<small>базата ѝ се трие, таблото посивява, историята остава</small></span></li>
-            <li><span>04</span><span>Лекарят проверява сам<small>QR код, без профил, в своя браузър</small></span></li>
-            <li><span>05</span><span>Опит за подправка<small>сменен е един запис: само този ден става невалиден</small></span></li>
-          </ol>
-          <div className="pt-open">
-            <button type="button" onClick={openDemo}>
-              <span className="pt-key" aria-hidden="true"><span>D</span></span>
-              <p>Отвори платформата</p>
-            </button>
-            <span className="pt-specimen">ДЕМО: 1 минута = 1 час</span>
-            <p className="pt-lead" style={{ fontSize: "1.3em", margin: 0 }}>Нищо тук не е макет. Отметка има само за нещо, което системата наистина е направила.</p>
-          </div>
+      <div className="pt-hero">
+        <h1 className="pt-mega an"><span className="pt-pulse" role="img" aria-label="на живо" />На живо</h1>
+        <ol className="pt-hsteps">
+          <li className="an" style={i(2)}><span>01</span><b>Смяната тече</b><small>къртач и жега</small></li>
+          <li className="an" style={i(3)}><span>02</span><b>Денят се запечатва</b><small>печат от БОРИКА</small></li>
+          <li className="an" style={i(4)}><span>03</span><b>Фирмата фалира</b><small>таблото посивява</small></li>
+          <li className="an" style={i(5)}><span>04</span><b>Лекарят проверява</b><small>сам, с QR код</small></li>
+        </ol>
+        <div className="pt-hero-foot an" style={i(7)}>
+          <button type="button" onClick={openDemo}><span className="pt-key" aria-hidden="true"><span>D</span></span>Отвори платформата</button>
+          <span className="pt-specimen">ДЕМО: 1 минута = 1 час</span>
         </div>
-      </>
+      </div>
     ),
   },
   {
@@ -285,36 +314,30 @@ export const SLIDES: SlideDef[] = [
     title: "Мерим по стандартите, не по усещане.",
     secs: 20,
     say: ["Нищо тук не е измислено от нас. Жегата мерим по WBGT, индекса от ISO 7243, с тежест 0,7 за мокрия термометър, защото тялото се охлажда с пот. Режимът работа и почивка е по границите на NIOSH. Дозата шум е по европейската директива: 85 децибела за осем часа, и всеки три децибела нагоре я удвояват."],
-    src: "ISO 7243 (WBGT). NIOSH / ACGIH: граници по метаболизъм M във ватове. Директива 2003/10/ЕО и Наредба № 6/2005. Границата от 87 dB(A) отчита антифоните, а значката мери без тях.",
+    src: "WBGT на открито: 0,7·Tnwb + 0,2·Tg + 0,1·Ta. За несвикнали с жегата: L = 59,9 − 14,1·log₁₀M. Стойности за действие 80 и 85 dB(A), гранична 87 dB(A). Подписват се суровите стойности, не резултатът.",
     body: () => (
       <>
-        <h1 className="pt-title">Мерим по стандартите, не по усещане.</h1>
-        <div className="pt-std">
-          <section>
+        <h1 className="pt-title an">Мерим по стандартите, не по усещане.</h1>
+        <div className="pt-panels">
+          <section className="pt-panel pt-panel-heat an" style={i(1)}>
             <h2>Жега</h2>
-            <span className="pt-norm">ISO 7243 · WBGT</span>
+            <span className="mono">ISO 7243</span>
             <span className="pt-formula">WBGT = 0,7·T<T>nwb</T> + 0,3·T<T>g</T></span>
-            <small>на открито: 0,7·T<T>nwb</T> + 0,2·T<T>g</T> + 0,1·T<T>a</T></small>
-            <p>Мокрият термометър тежи 0,7, защото тялото се охлажда с пот. Черният глобус хваща излъчването от слънце и бетон.</p>
+            <p>Тялото се охлажда с пот. Затова мокрият термометър тежи 0,7.</p>
           </section>
-          <section>
-            <h2>Работа и почивка</h2>
-            <span className="pt-norm">NIOSH / ACGIH</span>
+          <section className="pt-panel an" style={i(3)}>
+            <h2>Почивка</h2>
+            <span className="mono">NIOSH / ACGIH</span>
             <span className="pt-formula">L = 56,7 − 11,5·log<T>10</T>M</span>
-            <small>за несвикнали с жегата: 59,9 − 14,1·log<T>10</T>M</small>
-            <p>M е тежестта на работата. Над границата: минути работа и минути почивка на час, или стоп.</p>
-            <p className="pt-soft">Няма пресни данни: сиво. Никога зелено.</p>
+            <p>Колко минути работа и колко почивка, според тежестта на труда.</p>
           </section>
-          <section>
+          <section className="pt-panel pt-panel-noise an" style={i(5)}>
             <h2>Шум</h2>
-            <span className="pt-norm">Директива 2003/10/ЕО · Наредба № 6/2005</span>
-            <span className="pt-formula">100 % = 85 dB(A) за 8 h</span>
-            <small>+3 dB = двойна доза</small>
-            <p>Стойности за действие 80 и 85 dB(A), гранична стойност 87 dB(A).</p>
-            <p className="pt-soft">48 000 проби в секунда, A-тегло. Звук не се записва.</p>
+            <span className="mono">Директива 2003/10/ЕО</span>
+            <span className="pt-formula">100 % = 85 dB(A) · 8 h</span>
+            <p>Всеки 3 dB нагоре удвояват дозата.</p>
           </section>
         </div>
-        <p className="pt-say">Подписват се суровите стойности. Формулата може да се поправи, без старите записи да отпаднат.</p>
       </>
     ),
   },
@@ -327,21 +350,17 @@ export const SLIDES: SlideDef[] = [
       "Защо записът издържа двайсет години. Първо: подпис още в устройството. Смениш ли една цифра, той се чупи. Второ: един отпечатък за целия ден, не може да се махне или добави запис.",
       "Трето: квалифициран времеви печат от B-Trust на БОРИКА. Свързахме се със софтуерна компания, която ни дава услугата през своя договор. Това е печат, чиято дата законът признава в целия Европейски съюз. И четвърто: проверката върви в браузъра на лекаря, с отворен код.",
     ],
-    src: "Регламент (ЕС) № 910/2014 (eIDAS), чл. 41: презумпция за точност на датата и часа и за целост на данните. Това важи за печата. Самото измерване не е сертифицирано.",
+    src: "Регламент (ЕС) № 910/2014 (eIDAS), чл. 41: презумпция за точност на датата и часа и за целост на данните. Това важи за печата. Самото измерване не е сертифицирано. Споделянето е шифровано с XChaCha20-Poly1305.",
     body: () => (
       <>
-        <h1 className="pt-title">Защо записът издържа двайсет години</h1>
-        <table className="pt-table">
-          <thead><tr><th>Какво правим</th><th>По кой стандарт</th><th>Какво доказва</th></tr></thead>
-          <tbody>
-            <tr><td><span className="pt-ok">✓</span><b>Подпис в устройството</b></td><td>Ed25519<span className="mono">RFC 8032 · запис от 130 байта</span></td><td>Кой уред е измерил. Смениш ли една цифра, подписът се чупи.</td></tr>
-            <tr><td><span className="pt-ok">✓</span><b>Отпечатък на деня</b></td><td>SHA-256, дърво на Мъркъл<span className="mono">RFC 6962</span></td><td>Нито един запис не е сменен, махнат или добавен.</td></tr>
-            <tr><td><span className="pt-ok">✓</span><b>Квалифициран времеви печат</b></td><td>B-Trust (БОРИКА)<span className="mono">RFC 3161 · eIDAS, чл. 41</span></td><td>Денят е съществувал на тази дата. Законова презумпция в целия ЕС.</td></tr>
-            <tr><td><span className="pt-ok">✓</span><b>Проверка при лекаря</b></td><td>в неговия браузър<span className="mono">отворен код · AGPL-3.0</span></td><td>Не трябва да вярва нито на нас, нито на фирмата.</td></tr>
-            <tr><td><span className="pt-ok">✓</span><b>Споделяне</b></td><td>XChaCha20-Poly1305<span className="mono">ключът е само в QR кода</span></td><td>Сървърът пази шифрован пакет, който не може да прочете.</td></tr>
-          </tbody>
-        </table>
-        <p className="pt-say">Услугата на БОРИКА ползваме през договора на софтуерна компания партньор.</p>
+        <h1 className="pt-title an">Защо записът издържа двайсет години</h1>
+        <ol className="pt-chain">
+          <li className="an" style={i(1)}><span className="pt-ok an-pop" style={i(3)}>✓</span><b>Подпис в уреда</b><span className="mono">Ed25519 · RFC 8032</span><p>Смениш ли една цифра, чупи се.</p></li>
+          <li className="an" style={i(4)}><span className="pt-ok an-pop" style={i(6)}>✓</span><b>Отпечатък на деня</b><span className="mono">SHA-256 · RFC 6962</span><p>Нищо не е махнато или добавено.</p></li>
+          <li className="pt-dark an" style={i(7)}><span className="pt-ok an-pop" style={i(9)}>✓</span><span className="seal an-stamp" style={i(12)}>B-Trust</span><b>Квалифициран времеви печат</b><span className="mono">БОРИКА · RFC 3161 · eIDAS чл. 41</span><p>Датата се признава от закона в целия ЕС.</p></li>
+          <li className="an" style={i(10)}><span className="pt-ok an-pop" style={i(13)}>✓</span><b>Проверка при лекаря</b><span className="mono">в браузъра · отворен код</span><p>Не трябва да вярва на нас.</p></li>
+        </ol>
+        <p className="pt-say an" style={i(15)}>Услугата на БОРИКА ползваме през договора на софтуерна компания партньор.</p>
       </>
     ),
   },
@@ -354,17 +373,15 @@ export const SLIDES: SlideDef[] = [
     src: "Синдикатът подписва на кого е дал значката. Лекарят въвежда имената от личната карта и браузърът му ги сравнява. Името не е на сървър и не е в QR кода.",
     body: () => (
       <>
-        <h1 className="pt-title">Фирмата фалира. Историята остава.</h1>
-        <table className="pt-table pt-table-l pt-table-wrap">
-          <thead><tr><th>Кой</th><th>Какво държи</th><th>Какво следва от това</th></tr></thead>
-          <tbody>
-            <tr><td><b>Работодателят</b></td><td>сървъра на обекта: жегата и екипите</td><td>Фалира ли, таблото посивява. Нищо друго не се губи.</td></tr>
-            <tr><td><b>Синдикатът</b></td><td>релето и регистъра на значките</td><td>Не пази измервания. Удостоверява на кого е дал значката.</td></tr>
-            <tr><td><b>Службата за време</b></td><td>32 байта на ден</td><td>Не вижда нито едно число и не знае кой е работникът.</td></tr>
-            <tr><td><b>Работникът</b></td><td>цялата история и резервно копие</td><td>Решава кой какво вижда и за колко дни.</td></tr>
-            <tr><td><b>Лекарят</b></td><td>само избраните дни</td><td>Проверява сам, без профил и без нашия сървър да решава.</td></tr>
-          </tbody>
-        </table>
+        <h1 className="pt-title an">Фирмата фалира. <span className="an-fade" style={i(14)}>Историята остава.</span></h1>
+        <div className="pt-parties">
+          <div className="pt-party pt-party-gone an"><span className="pt-label">Работодателят</span><b>жегата на обекта</b><span className="an-pop" style={i(12)}><Status tone="grey">НЯМА ДАННИ</Status></span></div>
+          <div className="pt-party an" style={i(1)}><span className="pt-label">Синдикатът</span><b>релето</b><p>Нищо не пази.</p><span className="an-pop" style={i(15)}><Status tone="green">ОСТАВА</Status></span></div>
+          <div className="pt-party an" style={i(2)}><span className="pt-label">Службата за време</span><b>32 байта</b><p>Не вижда нито число.</p><span className="an-pop" style={i(16)}><Status tone="green">ОСТАВА</Status></span></div>
+          <div className="pt-party pt-dark an" style={i(3)}><span className="pt-label">Работникът</span><b>цялата история</b><p>В неговия телефон.</p><span className="an-pop" style={i(17)}><Status tone="green">ОСТАВА</Status></span></div>
+          <div className="pt-party an" style={i(4)}><span className="pt-label">Лекарят</span><b>избраните дни</b><p>Проверява сам.</p><span className="an-pop" style={i(18)}><Status tone="green">ОСТАВА</Status></span></div>
+        </div>
+        <p className="pt-say an" style={i(20)}>Лекарят не трябва да вярва нито на нас, нито на фирмата.</p>
       </>
     ),
   },
@@ -374,65 +391,45 @@ export const SLIDES: SlideDef[] = [
     title: "Правилата идват. Мярката им е WBGT.",
     secs: 13,
     say: ["Защо сега: европейските профсъюзи искат директива с прагове точно по WBGT, а Унгария и Италия вече имат правила. Работникът не плаща нищо. Плащат обектът за станцията и синдикатът за своите членове."],
-    src: "Резолюция на ETUC, март 2025 г.: искане, не приет закон. Euronews и Reuters, 2025 г. Цените са наши предположения за проверка, не пазарни данни.",
+    src: "Резолюция на ETUC, март 2025 г.: искане, не приет закон. Унгария и Италия: Euronews и Reuters, 2025 г. Цените са наши предположения за проверка, не пазарни данни.",
     body: () => (
       <>
-        <h1 className="pt-title">Правилата идват. Мярката им е WBGT.</h1>
-        <div className="pt-cols pt-cols-2">
-          <div className="pt-col">
-            <span className="pt-label">Защо сега</span>
-            <ul className="pt-points">
-              <li>Европейските профсъюзи искат директива с прагове по WBGT.</li>
-              <li>Унгария вече има прагове: 31, 29 и 27 °C за лека, умерена и тежка работа.</li>
-              <li>Италия, 2025 г.: 18 от 20 региона с наредба за жегата. Белгия ползва WBGT.</li>
-              <li>Смъртните случаи от жега на работа в ЕС са с 42 % повече от 2000 г. насам.</li>
-            </ul>
-          </div>
-          <div className="pt-col">
-            <span className="pt-label">Кой плаща · наши предположения</span>
-            <dl className="pt-rows pt-rows-tight">
-              <div><dt>Работникът</dt><dd><b>€0</b><span>никога не плаща</span></dd></div>
-              <div><dt>Обектът</dt><dd><b>€300–450</b> и <b>€20–30</b> на месец<span>станция, дневник и отчети за обекта</span></dd></div>
-              <div><dt>Синдикатът</dt><dd><b>€1–2</b> на член месечно<span>релето и пакетите доказателства за членовете му</span></dd></div>
-            </dl>
+        <h1 className="pt-title an">Правилата идват. Мярката им е WBGT.</h1>
+        <div className="pt-now-grid">
+          <ul className="pt-why">
+            <li className="an" style={i(1)}><b>ETUC</b><span>Профсъюзите в ЕС искат директива с прагове по WBGT.</span></li>
+            <li className="an" style={i(2)}><b>31 / 29 / 27 °C</b><span>Унгария вече има прагове по тежест на работата.</span></li>
+            <li className="an" style={i(3)}><b>18 от 20</b><span>региона в Италия с наредба за жегата, 2025 г.</span></li>
+          </ul>
+          <div className="pt-prices">
+            <span className="pt-label an" style={i(4)}>Кой плаща · наши предположения</span>
+            <div className="pt-price pt-price-free an-pop" style={i(5)}><b>€0</b><span>Работникът<small>никога не плаща</small></span></div>
+            <div className="pt-price an" style={i(7)}><b>€300–450</b><span>Обектът, за станцията<small>и €20–30 на месец</small></span></div>
+            <div className="pt-price an" style={i(8)}><b>€1–2</b><span>Синдикатът<small>на член месечно</small></span></div>
           </div>
         </div>
-        <p className="pt-say">Работодателят също печели: подписани данни, че е спазил режима на почивка.</p>
       </>
     ),
   },
   {
     id: "close",
+    tone: "ink",
     sec: "Vouch",
     title: "Обектът е публичен. Тялото е твое. Доказателството оцелява.",
     secs: 10,
     say: ["Доказваме експозицията, не диагнозата. Нея поставя лекарят. Обектът е публичен. Тялото е твое. Доказателството оцелява. Благодарим."],
     src: "Не е медицински съвет. Измерването не е сертифицирано: микрофонът не е шумомер клас 1 или 2.",
     body: () => (
-      <div className="pt-cover" style={{ alignItems: "start", paddingTop: "0.5em" }}>
+      <div className="pt-end">
         <div>
-          <p className="pt-close">Обектът е публичен.<br />Тялото е твое.<br />Доказателството оцелява.</p>
-          <div className="pt-cols pt-cols-2" style={{ marginTop: "2.2em", gap: "3em" }}>
-            <div className="pt-col">
-              <span className="pt-label">Доказваме</span>
-              <ul className="pt-points pt-points-s">
-                <li><span className="pt-ok">✓</span>числата са от това устройство</li>
-                <li><span className="pt-ok">✓</span>никой не ги е променял</li>
-                <li><span className="pt-ok">✓</span>съществували са на тази дата</li>
-                <li><span className="pt-ok">✓</span>на кого е издадена значката</li>
-              </ul>
-            </div>
-            <div className="pt-col" style={{ paddingLeft: "3em" }}>
-              <span className="pt-label">Не доказваме</span>
-              <ul className="pt-points pt-points-s">
-                <li><span className="pt-no">—</span>причината за болестта: това е диагноза</li>
-                <li><span className="pt-no">—</span>мястото: то е декларирано</li>
-                <li><span className="pt-no">—</span>кой е носил значката всеки ден</li>
-              </ul>
-            </div>
-          </div>
+          <p className="pt-mega">
+            <span className="an">Обектът е публичен.</span>
+            <span className="an" style={i(3)}>Тялото е твое.</span>
+            <span className="an pt-ember" style={i(6)}>Доказателството оцелява.</span>
+          </p>
+          <p className="pt-big an" style={i(10)}>Доказваме експозицията. Диагнозата поставя лекарят.</p>
         </div>
-        <Qr label="Опитайте сами" />
+        <div className="an-pop" style={i(9)}><Qr label="Опитайте сами" /></div>
       </div>
     ),
   },
