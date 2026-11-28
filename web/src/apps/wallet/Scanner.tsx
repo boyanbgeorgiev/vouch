@@ -14,10 +14,20 @@ export function Scanner({ onText, hint }: { onText: (text: string) => boolean; h
   useEffect(() => {
     if (!video.current) return;
     let stopped = false;
+    let last = "";
     const scanner = new QrScanner(
       video.current,
       (result) => {
-        if (!stopped && handler.current(result.data)) {
+        const text = result.data.trim();
+        if (stopped || !text) return;
+        // The decoder sometimes "reads" a code out of a face or a window. A real code reads the same on the
+        // next frame, so anything that is not one of ours (PSPB1, PSPS1, PSPH1) must be seen twice in a row
+        // before the screen says it is the wrong sticker.
+        const known = text.startsWith("PSP");
+        const repeated = text === last;
+        last = text;
+        if (!known && !repeated) return;
+        if (handler.current(text)) {
           stopped = true;
           scanner.stop();
         }
