@@ -25,6 +25,53 @@ export function Framed({ src, title, base = 390, hidden, wide }: { src: string; 
   );
 }
 
+const STATUS_ICONS = (
+  <svg className="iphone-icons" viewBox="0 0 78 14" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="9" width="3.2" height="4.5" rx="0.9" /><rect x="5" y="6.6" width="3.2" height="6.9" rx="0.9" /><rect x="10" y="3.8" width="3.2" height="9.7" rx="0.9" /><rect x="15" y="1" width="3.2" height="12.5" rx="0.9" />
+    <path d="M33.5 3.1c2.5 0 4.8 1 6.5 2.6l1.1-1.2a11 11 0 0 0-15.2 0l1.1 1.2a9.4 9.4 0 0 1 6.5-2.6Zm0 3.7c1.5 0 2.9.6 3.9 1.6l1.1-1.2a7.3 7.3 0 0 0-10 0l1.1 1.2c1-1 2.4-1.6 3.9-1.6Zm0 3.6c.7 0 1.3.3 1.8.7l-1.8 2.1-1.8-2.1c.5-.4 1.1-.7 1.8-.7Z" />
+    <rect x="48.5" y="1.5" width="24" height="11.5" rx="3.6" fill="none" stroke="currentColor" strokeOpacity="0.4" /><rect x="50" y="3" width="21" height="8.5" rx="2.2" /><path d="M74 5.2v4.2c.8-.3 1.4-1.1 1.4-2.100 0-1-.6-1.800-1.400-2.100Z" fillOpacity="0.45" />
+  </svg>
+);
+
+/**
+ * A real page of this app inside a drawn iPhone (402 pt wide glass, status bar, Dynamic Island, home
+ * indicator), scaled to the width of its column. The page gets the phone's bottom safe area as --safe-bottom,
+ * like env(safe-area-inset-bottom) on the real device, so its tab bar clears the home indicator.
+ */
+export function Phone({ src, title, hidden }: { src: string; title: string; hidden?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    const id = setInterval(() => setClock(new Date()), 15000);
+    return () => {
+      ro.disconnect();
+      clearInterval(id);
+    };
+  }, []);
+  const k = size.w > 0 ? size.w / 420 : 1;
+  const time = `${clock.getHours()}:${String(clock.getMinutes()).padStart(2, "0")}`;
+  return (
+    <div ref={box} className="iphone" hidden={hidden}>
+      <div className="iphone-body" style={{ height: size.h > 0 ? size.h / k : 0, transform: `scale(${k})` }}>
+        <i className="iphone-key iphone-k1" /><i className="iphone-key iphone-k2" /><i className="iphone-key iphone-k3" /><i className="iphone-key iphone-k4" />
+        <div className="iphone-glass">
+          <div className="iphone-bar" aria-hidden="true"><span>{time}</span>{STATUS_ICONS}</div>
+          <div className="iphone-island" aria-hidden="true" />
+          <iframe src={src} title={title} onLoad={(e) => e.currentTarget.contentDocument?.documentElement.style.setProperty("--safe-bottom", "34px")} />
+          <div className="iphone-home" aria-hidden="true" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export interface ByteField {
   key: string;
   from: number;

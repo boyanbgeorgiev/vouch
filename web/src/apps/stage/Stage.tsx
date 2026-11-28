@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n";
 import { LangSwitch } from "../../ui/ui";
 import { useLive, usePresenterKey, useWalletDb } from "./data";
-import { Framed } from "./parts";
+import { Phone } from "./parts";
 import { SceneBankrupt, SceneDevices, ScenePacket, ScenePair, type SceneProps, SceneSeal, SceneShare, SceneShift, SceneVerify } from "./scenes";
 
 type Party = "devices" | "site" | "relay" | "phone" | "tsa" | "doctor";
@@ -184,8 +184,8 @@ export default function Stage() {
           <button type="button" role="tab" aria-selected={screen === "worker"} className={screen === "worker" ? "screens-tab screens-on" : "screens-tab"} onClick={() => setScreen("worker")}>{t("stage.screen.worker")}</button>
           <button type="button" role="tab" aria-selected={screen === "doctor"} className={screen === "doctor" ? "screens-tab screens-on" : "screens-tab"} onClick={() => setScreen("doctor")} disabled={!doctorSrc}>{t("stage.screen.doctor")}</button>
         </div>
-        <Framed src="/wallet" title={t("stage.screen.worker")} hidden={screen !== "worker"} />
-        {doctorSrc && doctorOpened ? <Framed key={doctorSrc} src={doctorSrc} title={t("stage.screen.doctor")} hidden={screen !== "doctor"} /> : null}
+        <Phone src="/wallet" title={t("stage.screen.worker")} hidden={screen !== "worker"} />
+        {doctorSrc && doctorOpened ? <Phone key={doctorSrc} src={doctorSrc} title={t("stage.screen.doctor")} hidden={screen !== "doctor"} /> : null}
         {screen === "doctor" && !(doctorSrc && doctorOpened) ? <p className="screens-empty">{t("stage.screen.doctor.empty")}</p> : null}
         <p className="screens-note">{t(screen === "worker" ? "stage.screen.worker.note" : "stage.screen.doctor.note")}</p>
       </aside>

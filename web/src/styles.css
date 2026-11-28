@@ -19,7 +19,8 @@ a:hover { text-decoration-thickness: 2px; }
 .lead { font-family: var(--font-display); font-size: var(--text-title); font-weight: 650; letter-spacing: var(--track-display); word-spacing: 0.03em; line-height: 1.3; }
 
 /* ---- page: a sheet with a letterhead rule ---- */
-.page { max-width: 720px; margin: 0 auto; padding: var(--s-3) var(--s-3) 6rem; }
+/* --safe-bottom: set by the stage's phone frame, where env(safe-area-inset-bottom) is 0 */
+.page { max-width: 720px; margin: 0 auto; padding: var(--s-3) var(--s-3) calc(6rem + var(--safe-bottom, 0px)); }
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); padding-bottom: var(--s-3); margin-bottom: var(--s-3); border-bottom: var(--line-ink) solid var(--ink); }
 .top h1 { display: flex; align-items: center; gap: var(--s-2); min-height: var(--target); }
 .brand-mark { width: 1.15em; height: 1.15em; flex: none; }
@@ -108,7 +109,7 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 
 /* ---- wallet ---- */
 .page-wallet main { padding-bottom: 1rem; }
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--sheet); border-top: var(--line) solid var(--ink); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--sheet); border-top: var(--line) solid var(--ink); padding-bottom: max(env(safe-area-inset-bottom), var(--safe-bottom, 0px)); }
 .tab { min-height: 58px; border: 0; background: none; font: inherit; font-size: var(--text-label); font-weight: 500; color: var(--ink-soft); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
 .tab svg { width: 22px; height: 22px; }
 .tab-on { color: var(--ink); font-weight: 700; box-shadow: inset 0 3px 0 var(--ink); }
@@ -343,7 +344,7 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 .fate-gone li { text-decoration: line-through; color: var(--ink-soft); }
 .fate-stays li { font-weight: 600; }
 
-.screens { grid-area: screens; border-left: var(--line) solid var(--ink); background: var(--shade); padding: 0.8em 1em 0.6em; display: flex; flex-direction: column; min-height: 0; gap: 0.6em; }
+.screens { grid-area: screens; border-left: var(--line) solid var(--ink); background: var(--shade); padding: 0.8em 1.2em 0.6em; display: flex; flex-direction: column; min-height: 0; gap: 0.6em; }
 .screens-tabs { display: grid; grid-template-columns: 1fr 1fr; }
 .screens-tab { font: inherit; font-size: 0.86em; min-height: 2.75em; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; padding: 0.2em 0.4em; line-height: 1.2; }
 .screens-tab:first-child { border-radius: var(--r-control) 0 0 var(--r-control); }
@@ -355,7 +356,19 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 .framed { position: relative; overflow: hidden; background: var(--paper); }
 .framed[hidden] { display: none; }
 .framed iframe { border: 0; transform-origin: 0 0; display: block; }
-.framed-phone { flex: 1; min-height: 0; border: 0.45em solid var(--ink); border-radius: 1.4em; }
+/* the phone: drawn at 420 px wide and scaled by Phone() to its column; as tall as a real one where there is room */
+.iphone { position: relative; flex: 0 1 auto; width: 100%; aspect-ratio: 420 / 892; min-height: 0; }
+.iphone[hidden] { display: none; }
+.iphone-body { position: absolute; left: 0; top: 0; width: 420px; transform-origin: 0 0; border-radius: 71px; background: var(--device-glass-edge); border: 4px solid var(--device-band); outline: 1px solid var(--device-band-edge); }
+.iphone-glass { position: absolute; inset: 5px; border-radius: 62px; overflow: hidden; background: var(--paper); display: flex; flex-direction: column; }
+.iphone-bar { flex: none; height: 59px; position: relative; background: var(--paper); color: var(--ink); font: 600 17px/1 var(--font-body); }
+.iphone-bar span { position: absolute; left: 54px; top: 21px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.iphone-icons { position: absolute; right: 32px; top: 22px; width: 78px; height: 14px; }
+.iphone-island { position: absolute; left: 50%; top: 11px; width: 126px; height: 37px; margin-left: -63px; border-radius: 19px; background: var(--device-glass-edge); }
+.iphone-glass iframe { flex: 1; min-height: 0; width: 402px; border: 0; display: block; }
+.iphone-home { position: absolute; left: 50%; bottom: 8px; width: 139px; height: 5px; margin-left: -69.5px; border-radius: 3px; background: var(--ink); pointer-events: none; }
+.iphone-key { position: absolute; width: 4px; background: var(--device-key); border-radius: 2px; }
+.iphone-k1 { left: -9px; top: 150px; height: 30px; } .iphone-k2 { left: -9px; top: 208px; height: 56px; } .iphone-k3 { left: -9px; top: 278px; height: 56px; } .iphone-k4 { right: -9px; top: 236px; height: 92px; }
 .framed-wide { width: 100%; max-width: 62em; aspect-ratio: 16 / 9; border: 0.35em solid var(--ink); border-radius: var(--r-sheet); }
 
 .chain { grid-area: chain; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: var(--line-ink) solid var(--ink); background: var(--sheet); }
@@ -374,7 +387,7 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
   .script { border-right: 0; border-bottom: var(--line) solid var(--ink); }
   .scene { padding: 1em; overflow: visible; }
   .screens { border-left: 0; border-top: var(--line) solid var(--ink); }
-  .framed-phone { flex: none; height: 80vh; }
+  .iphone { flex: none; width: min(100%, 420px); margin: 0 auto; }
   .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .duo, .meters, .share-show, .qr-block { grid-template-columns: minmax(0, 1fr); }
   .duo > section + section, .meter + .meter { border-left: 0; padding-left: 0; margin-top: 1em; }

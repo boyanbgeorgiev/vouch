@@ -243,7 +243,7 @@ A square tag (3 px) in the status colour with its icon and word, weight 700. On 
 ### Frames (documents within the page)
 - **Verdict:** Sheet background, 8 px corners, a 2 px frame in the status colour (green, orange, red), the status tag at the top right, then the facts as label over value. A red verdict also gets the red wash.
 - **Record:** the same frame in Ink around a live record of a device.
-- **Device frame:** the real wallet or check page inside a thick Ink frame with phone corners. It is always the real page, never a picture of it.
+- **Device frame:** on the stage the real wallet and the real check page run inside a drawn phone: a 402 pt wide glass with a status bar (the real time), the Dynamic Island and the home indicator, scaled to its column. It is always the live page, never a picture of it. The page receives the phone's bottom safe area as `--safe-bottom`. The frame's own colours (`--device-*`) are a picture of an object and are used nowhere else. The board, a wall screen, keeps a plain thick Ink frame.
 
 ### Inputs / Fields
 - **Style:** Sheet background, 1.5 px Strong Rule border, 4 px corners, 44 px high, the label above in small bold type.
