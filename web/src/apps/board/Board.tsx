@@ -46,6 +46,8 @@ export default function Board() {
   const age = status?.station ? Math.max(0, now - status.station.last_time) : null;
   const wbgt = fresh ? status!.wbgt5! + status!.demo_offset_c : null;
   const wbgtShown = useTween(wbgt, 600);
+  // the dust of the station that gives the heat first, then any other station's
+  const dust = [...(status?.dust ?? [])].sort((a, b) => Number(b.station_id === status?.station?.id) - Number(a.station_id === status?.station?.id));
 
   return (
     <div className={`board ${fresh ? "" : "board-grey"}`}>
@@ -63,6 +65,7 @@ export default function Board() {
           <Status tone="grey" big>{noStations ? t("board.nodata.bankrupt") : t("status.grey")}</Status>
           {offline ? <p>{t("board.offline")}</p> : null}
           {age !== null && !noStations ? <p>{t("board.last", { s: age })}</p> : null}
+          {dust.length > 0 ? <DustNow rows={dust} offline={offline} now={now} /> : null}
         </main>
       ) : (
         <main className="board-main">
@@ -70,6 +73,7 @@ export default function Board() {
             <p className="board-label">{t("today.heat")} · WBGT</p>
             <div className="wbgt-value"><span aria-hidden="true">{num(wbgtShown)}</span><span className="sr-only">{num(wbgt)}</span><small> °C</small></div>
             <p className="board-station"><Live /> {status!.station!.label} · {t("board.last", { s: age ?? 0 })}</p>
+            <DustNow rows={dust} offline={offline} now={now} />
           </section>
           <section className="board-teams" aria-live="polite">
             {status!.teams.length === 0 ? <p className="muted">{t("board.noteams")}</p> : null}
@@ -78,25 +82,42 @@ export default function Board() {
         </main>
       )}
       <footer className="board-foot">
-      <section className="board-dust" aria-label={t("board.dust.title")}>
-        <h2>{t("board.dust.title")}</h2>
-        {status?.dust?.length ? status.dust.map((d) => {
-          const freshDust = !offline && d.fresh && now - d.measured_at <= 30;
-          return <p key={d.station_id}>
-            <strong>{d.label}</strong>{" · "}
-            {!freshDust ? t("board.dust.stale") : d.vo_mv === null ? t("board.dust.invalid") :
-              <>
-                {num(d.vo_mv, 0)} mV
-                {d.estimate_ug_m3 !== null && <> · {t("board.dust.estimate", { value: num(d.estimate_ug_m3, 0) })}</>}
-                {d.over_range && <> · {t("board.dust.range")}</>}
-              </>}
-            {" · "}{t("board.dust.received", { time: time(d.received_at) })}
-          </p>;
-        }) : <p>{t("board.dust.wait")}</p>}
-      </section>
-      <p className="board-note">{t("board.foot")} · {t("common.disclaimer")}</p>
+        <p className="board-note">{t("board.foot")} · {t("common.disclaimer")}</p>
       </footer>
     </div>
+  );
+}
+
+type DustRow = NonNullable<SiteStatusDto["dust"]>[number];
+
+/** B-08: the station's dust under the heat, a second and smaller number. An optical signal, not PM2.5; a reading
+ * older than 30 s is not shown as a number. */
+function DustNow({ rows, offline, now }: { rows: DustRow[]; offline: boolean; now: number }) {
+  const { t, num, time } = useI18n();
+  return (
+    <section className="board-dust-now" aria-label={t("board.dust.title")}>
+      <p className="board-label">{t("board.dust.title")}</p>
+      {rows.length === 0 ? <p className="board-station">{t("board.dust.wait")}</p> : null}
+      {rows.map((d) => {
+        const fresh = !offline && d.fresh && now - d.measured_at <= 30;
+        const value = fresh && d.vo_mv !== null ? d.vo_mv : null;
+        return (
+          <div key={d.station_id} className="board-dust-row">
+            <div className="dust-value">{value === null ? "—" : num(value, 0)}<small> mV</small></div>
+            <p className="board-station">
+              {rows.length > 1 ? <><strong>{d.label}</strong> · </> : null}
+              {!fresh ? t("board.dust.stale") : d.vo_mv === null ? t("board.dust.invalid") : (
+                <>
+                  {d.estimate_ug_m3 !== null ? <>{t("board.dust.estimate", { value: num(d.estimate_ug_m3, 0) })} · </> : null}
+                  {d.over_range ? <>{t("board.dust.range")} · </> : null}
+                  {t("board.dust.received", { time: time(d.received_at) })}
+                </>
+              )}
+            </p>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

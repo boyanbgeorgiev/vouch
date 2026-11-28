@@ -307,9 +307,13 @@ label.pick .muted { white-space: nowrap; }
 .board-nodata .status { font-family: var(--font-display); font-size: clamp(2.5rem, 6.4vw, 6.5rem); padding: 0.3em 0.6em; border-radius: var(--r-sheet); }
 .board-grey { background: #2e2e2c; }
 .board-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 2em; flex-wrap: wrap; padding-top: 0.7em; border-top: var(--line) solid color-mix(in srgb, var(--paper) 30%, transparent); color: var(--ink-faint); font-size: 0.95em; }
-.board-dust h2 { margin: 0; font-family: var(--font-body); font-size: 0.85em; font-weight: 650; text-transform: uppercase; letter-spacing: var(--track-label); color: var(--ink-faint); }
-.board-dust p { margin: 0.15em 0 0; color: var(--paper); }
-.board-note { margin: 0; text-align: right; }
+/* B-08: the dust under the heat, the board's second number */
+.board-dust-now { margin-top: 1.4em; padding-top: 0.9em; border-top: var(--line) solid color-mix(in srgb, var(--paper) 30%, transparent); }
+.board-dust-row + .board-dust-row { margin-top: 0.6em; }
+.dust-value { font-family: var(--font-display); font-size: clamp(48px, 5.4vw, 124px); font-weight: 740; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0.12em 0 0.12em; }
+.dust-value small { margin-left: 0.15em; font-size: 0.3em; font-weight: 680; letter-spacing: -0.01em; }
+.board-nodata .board-dust-now { min-width: min(100%, 22em); }
+.board-note { margin: 0 0 0 auto; text-align: right; }
 @media (max-width: 800px) {
   .board { padding: 0.9em 1em; }
   .board-main { grid-template-columns: 1fr; gap: 1.4em; }
