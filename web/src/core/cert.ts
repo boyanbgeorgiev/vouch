@@ -110,7 +110,7 @@ export function parseCert(c: Uint8Array): Cert {
 /**
  * Certificate checks of K-02 step 3 that do not need the packet: null, E-03 (not issued by this root)
  * or E-04 (timing combination not allowed). Same order and answers as the Python core.
- * TODO(SPEC): K-02 does not check reserved flag bits, OUTDOOR on a badge or UNCALIBRATED on a station.
+ * D-07 (accepted): K-02 does not check reserved flag bits, OUTDOOR on a badge or UNCALIBRATED on a station.
  */
 export function verifyCert(c: Uint8Array, rootPub: Uint8Array): ErrorCode | null {
   if (c.length !== CERT_LEN || c[0] !== CERT_VERSION) return "E-03";

@@ -79,7 +79,7 @@ def team_status(w5: Optional[float], workload: str, clothing: str, acclimatized:
     if previous in SEVERITY and SEVERITY[state] < SEVERITY[previous]:
         # towards a lighter status only when W_eff is at least 0.3 °C under the threshold
         state, work = classify(w_eff + HYSTERESIS_C, m, acclimatized)
-        # TODO(SPEC): while RED is held by the hysteresis, work_min is taken at W_eff + 0.3 °C
+        # D-07 (accepted): while RED is held by the hysteresis, work_min is taken at W_eff + 0.3 °C
     phase = phase_left = None
     work_min = rest_min = None
     if state == "RED":

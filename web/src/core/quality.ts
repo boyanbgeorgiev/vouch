@@ -45,7 +45,7 @@ export function badgeWarnings([laeq, , validS, satFrac]: readonly number[], inte
  * §6.5: a restart is counter 1, or a counter ≡ 1 (mod 64) whose predecessor is not counter − 1 (7.4 blocks).
  * For the first packet of a day the predecessor is outside the day and unknown, so only counter 1 counts:
  * otherwise one day in 64 would get a W-09 for nothing.
- * TODO(SPEC): §6.5 does not say what to do when the predecessor is unknown.
+ * D-07 (accepted): §6.5 does not say what to do when the predecessor is unknown.
  */
 export function isRestart(previousCounter: number | undefined, counter: number): boolean {
   if (counter === 1) return true;

@@ -30,7 +30,7 @@ SECURITY_HEADERS = [
     (b"content-security-policy",
      b"default-src 'self'; img-src 'self' data: blob:; connect-src 'self'; script-src 'self'; "
      b"style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; frame-src 'self'; "
-     # TODO(SPEC): not in §8.5. qr-scanner (§10.2) starts its decoder as a blob: worker where the browser has
+     # D-07 (accepted): not in §8.5. qr-scanner (§10.2) starts its decoder as a blob: worker where the browser has
      # no BarcodeDetector (iOS Safari); without this the wallet's scanner is blocked there.
      b"worker-src 'self' blob:"),
     (b"referrer-policy", b"no-referrer"),

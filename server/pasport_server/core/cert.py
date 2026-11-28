@@ -109,7 +109,7 @@ def verify_cert(c: bytes, root_pub: bytes) -> Optional[str]:
     """Certificate checks of K-02 step 3 that do not need the packet.
 
     Returns None, E-03 (not issued by this root) or E-04 (invalid timing combination).
-    TODO(SPEC): K-02 does not check reserved flag bits, OUTDOOR on a badge or UNCALIBRATED on a station.
+    D-07 (accepted): K-02 does not check reserved flag bits, OUTDOOR on a badge or UNCALIBRATED on a station.
     """
     if len(c) != CERT_LEN or c[0] != CERT_VERSION:
         return E03

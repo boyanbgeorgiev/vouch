@@ -95,7 +95,7 @@ def info(request: Request):
     settings = request.app.state.settings
     conn = _site(request)
     try:
-        # packets and last_time are for the site view (F-30); TODO(SPEC): §8.3 lists only station_id and label
+        # packets and last_time are for the site view (F-30); D-07 (accepted): §8.3 lists only station_id and label
         rows = conn.execute(
             "SELECT s.station_id, s.label, (SELECT COUNT(*) FROM packets p WHERE p.device_id = s.station_id), "
             "(SELECT MAX(t) FROM packets p WHERE p.device_id = s.station_id) FROM stations s ORDER BY s.station_id"

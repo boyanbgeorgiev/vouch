@@ -97,7 +97,7 @@ export function teamStatus(s: StatusInput): TeamStatus {
   if (prev && prev !== "GREY" && SEVERITY[state] < SEVERITY[prev]) {
     // towards a lighter status only when W_eff is at least 0.3 °C under the threshold
     [state, work] = classify(wEff + HYSTERESIS_C, m, s.acclimatized);
-    // TODO(SPEC): while RED is held by the hysteresis, work_min is taken at W_eff + 0.3 °C (as in Python)
+    // D-07 (accepted): while RED is held by the hysteresis, work_min is taken at W_eff + 0.3 °C (as in Python)
   }
   let workMin: number | null = null;
   let restMin: number | null = null;

@@ -131,7 +131,7 @@ def ingest_badge(settings, path_device_id: bytes, records: List[bytes], size: in
             if size == PACKET:
                 code = packets.verify_packet(p, get_cert, root_pub)
                 if code is None and p[1] != packets.TYPE_BADGE:
-                    code = "NOT_BADGE"  # TODO(SPEC): §8.4 names no code for "type 2" failing
+                    code = "NOT_BADGE"  # D-07 (accepted): §8.4 names no code for "type 2" failing
                 if code is None and p[2:10] != path_device_id:
                     code = "DEVICE_MISMATCH"
             else:

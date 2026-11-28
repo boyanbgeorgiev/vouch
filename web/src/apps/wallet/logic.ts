@@ -169,7 +169,7 @@ export async function endShift(deps: Deps, label: string): Promise<DayRow> {
   const shift = await deps.store.getShift();
   const pairing = await deps.store.getPairing();
   if (!shift) throw new WalletError("no_shift");
-  // TODO(SPEC): K-03 aligns t_end DOWN to the minute, so the last partial minute of a shift is outside the day.
+  // D-07 (accepted): K-03 aligns t_end DOWN to the minute, so the last partial minute of a shift is outside the day.
   let tEnd = Math.floor(deps.now() / 60) * 60;
   if (tEnd <= shift.t_start) tEnd = shift.t_start + 60;
   const day: DayRow = {
