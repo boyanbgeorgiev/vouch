@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, type SiteInfoDto, type SiteStatusDto, type TeamStatusDto } from "../../api";
 import { useI18n } from "../../i18n";
-import { Banner, heatTone, LangSwitch, Mark, Status } from "../../ui/ui";
+import { Banner, heatTone, LangSwitch, Live, Mark, PhaseBar, Status, useTween } from "../../ui/ui";
 
 const WORKLOAD_ICON: Record<string, string> = { rest: "○", light: "◔", moderate: "◑", heavy: "◕", very_heavy: "●" };
 
@@ -41,6 +41,8 @@ export default function Board() {
   const fresh = !offline && !!status?.station?.fresh && status.wbgt5 !== null;
   const noStations = !!info && info.stations.length === 0;
   const age = status?.station ? Math.max(0, now - status.station.last_time) : null;
+  const wbgt = fresh ? status!.wbgt5! + status!.demo_offset_c : null;
+  const wbgtShown = useTween(wbgt, 600);
 
   return (
     <div className={`board ${fresh ? "" : "board-grey"}`}>
@@ -61,9 +63,9 @@ export default function Board() {
       ) : (
         <main className="board-main">
           <section className="board-wbgt" aria-live="polite">
-            <div className="wbgt-value">{num(status!.wbgt5! + status!.demo_offset_c)}</div>
-            <div className="wbgt-unit">°C WBGT</div>
-            <p className="muted">{status!.station!.label} · {t("board.last", { s: age ?? 0 })}</p>
+            <p className="board-label">{t("today.heat")} · WBGT</p>
+            <div className="wbgt-value"><span aria-hidden="true">{num(wbgtShown)}</span><span className="sr-only">{num(wbgt)}</span><small> °C</small></div>
+            <p className="board-station"><Live /> {status!.station!.label} · {t("board.last", { s: age ?? 0 })}</p>
           </section>
           <section className="board-teams" aria-live="polite">
             {status!.teams.length === 0 ? <p className="muted">{t("board.noteams")}</p> : null}
@@ -71,6 +73,7 @@ export default function Board() {
           </section>
         </main>
       )}
+      <footer className="board-foot">
       <section className="board-dust" aria-label={t("board.dust.title")}>
         <h2>{t("board.dust.title")}</h2>
         {status?.dust?.length ? status.dust.map((d) => {
@@ -87,7 +90,8 @@ export default function Board() {
           </p>;
         }) : <p>{t("board.dust.wait")}</p>}
       </section>
-      <footer className="board-foot">{t("board.foot")} · {t("common.disclaimer")}</footer>
+      <p className="board-note">{t("board.foot")} · {t("common.disclaimer")}</p>
+      </footer>
     </div>
   );
 }
@@ -95,8 +99,10 @@ export default function Board() {
 function TeamRow({ team }: { team: TeamStatusDto }) {
   const { t } = useI18n();
   const tone = heatTone(team.state);
+  const regime = team.state === "RED" && team.work_min !== null;
+  const phaseLen = team.phase === "WORK" ? team.work_min : team.rest_min;
   return (
-    <article className={`team tone-bg-${tone}`}>
+    <article className={`team tone-bg-${tone}${regime ? " team-timed" : ""}`}>
       <div className="team-name">
         <span className="team-icon" aria-hidden="true">{WORKLOAD_ICON[team.workload] ?? "○"}</span>
         <div>
@@ -108,13 +114,15 @@ function TeamRow({ team }: { team: TeamStatusDto }) {
       </div>
       <div className="team-state">
         <Status tone={tone} big>{t(team.message_key)}</Status>
-        {team.state === "RED" && team.work_min !== null ? (
-          <p className="team-regime">
-            {t("board.regime", { work: team.work_min, rest: team.rest_min ?? 0 })}
-            {team.phase ? <strong> · {t(team.phase === "WORK" ? "board.phase.work" : "board.phase.rest", { min: team.phase_left_min ?? 0 })}</strong> : null}
-          </p>
-        ) : null}
+        {regime ? <p className="team-regime">{t("board.regime", { work: team.work_min!, rest: team.rest_min ?? 0 })}</p> : null}
       </div>
+      {regime ? <div className="team-split" aria-hidden="true">{team.work_min} / {team.rest_min ?? 0}</div> : null}
+      {regime && team.phase ? (
+        <p className="team-phase">
+          <strong>{t(team.phase === "WORK" ? "board.phase.work" : "board.phase.rest", { min: team.phase_left_min ?? 0 })}</strong>
+          {phaseLen ? <PhaseBar part={1 - (team.phase_left_min ?? 0) / phaseLen} /> : null}
+        </p>
+      ) : null}
     </article>
   );
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Shared pieces. Every status is colour + icon + word (SPEC §9.8, N-06).
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LANGS, useI18n } from "../i18n";
 
 export type Tone = "green" | "yellow" | "orange" | "red" | "black" | "grey";
@@ -92,6 +92,82 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {ICONS[name]}
+    </svg>
+  );
+}
+
+/**
+ * A reading that moves to its new value instead of jumping there, so a change is seen as a change.
+ * The first value is shown at once, and so is every value when motion is reduced.
+ */
+export function useTween(target: number | null, ms = 420): number | null {
+  const [value, setValue] = useState(target);
+  const from = useRef(target);
+  useEffect(() => {
+    const start = from.current;
+    from.current = target;
+    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (target === null || start === null || start === target || still) {
+      setValue(target);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      setValue(start + (target - start) * (1 - (1 - k) ** 4));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return value;
+}
+
+/**
+ * A status as a field: the whole block takes the status colour, the word is large, and what follows from the
+ * status sits under it. It is how the board shows a team; the wallet uses it for the one thing to act on.
+ */
+export function StatusField({ tone, title, aside, children }: { tone: Tone; title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className={`field tone-bg-${tone}`}>
+      <div className="field-head">
+        <p className="field-title"><span className="status-icon" aria-hidden="true">{ICON[tone]}</span> {title}</p>
+        {aside ? <span className="field-aside" aria-hidden="true">{aside}</span> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** How far a work or rest phase has run. The words beside it say the same thing. */
+export function PhaseBar({ part }: { part: number }) {
+  return <span className="phase" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, Math.max(0, part))})` }} /></span>;
+}
+
+/**
+ * A gauge with its limit drawn on it. Up to the limit the scale ends there; past it the scale grows and the
+ * limit moves left, so "three times the limit" looks like three times.
+ */
+export function Gauge({ value, limit = 100, tone, label, mark }: { value: number | null; limit?: number; tone: Tone; label: string; mark: string }) {
+  const scale = Math.max(limit, value ?? 0);
+  const at = (limit / scale) * 100;
+  return (
+    <div className="gauge" role="img" aria-label={label}>
+      <div className="gauge-track">
+        <i className={`tone-bg-${tone}`} style={{ transform: `scaleX(${(value ?? 0) / scale})` }} />
+        <b style={{ left: `${at}%` }} />
+      </div>
+      <span className="gauge-mark" style={at > 85 ? { right: 0 } : at < 15 ? { left: 0 } : { left: `${at}%`, transform: "translateX(-50%)" }} aria-hidden="true">{mark}</span>
+    </div>
+  );
+}
+
+/** The mark of a row that opens. */
+export function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg className={open ? "chevron chevron-open" : "chevron"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m6 9 6 6 6-6" />
     </svg>
   );
 }

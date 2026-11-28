@@ -42,10 +42,12 @@ function Shell() {
       {today.demo ? <Banner tone="demo">{t("code.W-01")}</Banner> : null}
       {!online ? <Banner tone="warn">{t("wallet.offline")}</Banner> : null}
       <main>
-        {tab === "today" ? <Today /> : null}
-        {tab === "passport" ? <Passport /> : null}
-        {tab === "share" ? <Share /> : null}
-        {tab === "settings" ? <Settings /> : null}
+        <div key={tab} className="tab-view">
+          {tab === "today" ? <Today /> : null}
+          {tab === "passport" ? <Passport /> : null}
+          {tab === "share" ? <Share /> : null}
+          {tab === "settings" ? <Settings /> : null}
+        </div>
         <Disclaimer />
       </main>
       <nav className="tabs" aria-label={t("wallet.nav")}>

@@ -233,11 +233,28 @@ Ink does, an outline offers, red destroys.
 Two to four options of one decision (language, noise level, which phone) are one control: joined squares with a shared 1.5 px Ink border, the chosen one filled with Ink. Never separate pills.
 
 ### Status tags
-A square tag (3 px) in the status colour with its icon and word, weight 700. On the board the same status is plain large type on a team's coloured row.
+A square tag (3 px) in the status colour with its icon and word, weight 700. It marks a status among other facts: the noise now, a team in the employer's list.
+
+### Status fields
+The status a person must act on is not a tag but a field: the whole block (8 px corners) takes the status colour, the word is set large in the display face with its icon, and what follows from the status sits under it in the same field. A timed regime shows its split in large figures at the right ("10 / 50") and the phase that is running with a thin bar of how far it has run.
+- In the wallet: the noise band and the heat regime on "Днес". One field per section, under the reading.
+- On the board: every team is a field, as tall as the screen allows. STOP is Ink and the board is Ink, so there the STOP row is turned over (Paper with Ink type): it must be the loudest row, not the quietest.
+- A field never holds a button and never nests.
+
+### Gauge
+A reading against a limit is a bar with the limit drawn on it: 22 px high, a 1.5 px Ink border, filled in the status colour of the reading. Up to the limit the scale ends at the limit. Past it the scale grows and the limit mark moves left, so three times the limit looks like three times. The mark carries its label ("100 %") under the bar.
+
+### Motion
+Motion says that something changed, and nothing else.
+- A reading moves to its new value (about 0.4 s, ease-out), a gauge and a phase bar slide, a field changes colour (0.32 s). The exact value is always in the page for a screen reader; only the picture moves.
+- The seal is pressed on once, when the timestamp arrives while the day is on the screen. A day that was already sealed just has its seal.
+- A tab's content fades in (0.2 s). Nothing slides in on load, nothing bounces, nothing loops except the ember dot.
+- With reduced motion everything is simply in its final state.
 
 ### Sections (what used to be cards)
 - **Style:** no box. A 1 px Ink rule on top, then an uppercase Label, then the content.
-- **Rows in a list** (the days of a history, shares): 1 px Rule between them, the whole head of a row is the tap target.
+- **Rows in a list** (the days of a history, shares, the days to choose from): 1 px Rule between them, the whole head of a row is the tap target, and a row that opens carries a chevron at the right.
+- **What cannot be undone** (the bankruptcy) stands in its own 1.5 px Alarm Red frame at the end of the page; its button is the only filled red there.
 - **Nested cards are not possible** because there are no cards.
 
 ### Frames (documents within the page)

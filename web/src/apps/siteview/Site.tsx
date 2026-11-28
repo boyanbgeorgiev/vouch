@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type SiteInfoDto, type SiteStatusDto, type TeamStatusDto } from "../../api";
 import { CLOTHING_CAV, WORKLOAD_M } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
-import { Banner, Card, heatTone, LangSwitch, Mark, Status } from "../../ui/ui";
+import { Banner, Card, heatTone, LangSwitch, Live, Mark, Status } from "../../ui/ui";
 
 export default function Site() {
   const { t, num, dateTime } = useI18n();
@@ -73,7 +73,7 @@ export default function Site() {
           <tbody>
             {info?.stations.map((s) => (
               <tr key={s.station_id}>
-                <td>{s.label}<br /><span className="mono muted">{s.station_id}</span></td>
+                <td><strong>{s.label}</strong> {status?.station?.id === s.station_id && status.station.fresh ? <Live /> : null}<br /><span className="mono muted">{s.station_id}</span></td>
                 <td>{s.packets ?? "—"}</td>
                 <td>{s.last_time ? dateTime(s.last_time) : "—"}</td>
                 <td>{status?.station?.id === s.station_id && status.station.fresh && status.wbgt5 !== null ? `${num(status.wbgt5)} °C` : "—"}</td>
@@ -86,22 +86,26 @@ export default function Site() {
       <Card title={t("site.teams")}>
         {status?.teams.length === 0 ? <p className="muted">{t("board.noteams")}</p> : null}
         {status?.teams.map((team) => <TeamEditor key={team.team_id} team={team} disabled={!entered} onSave={(body) => act(() => api.putTeam(token, team.team_id, body), t("site.saved"))} />)}
-        <button className="btn" type="button" disabled={!entered} onClick={() => act(() => api.resetDemo(token), t("site.reset.done"))}>{t("site.reset")}</button>
-        <p className="muted">{t("site.reset.help")}</p>
+        <div className="card-foot">
+          <button className="btn" type="button" disabled={!entered} onClick={() => act(() => api.resetDemo(token), t("site.reset.done"))}>{t("site.reset")}</button>
+          <p className="muted">{t("site.reset.help")}</p>
+        </div>
       </Card>
 
       <Card title={t("site.bankrupt.title")} className="card-danger">
         <p>{t("site.bankrupt.help")}</p>
-        <label>
-          {t("site.bankrupt.type")}
-          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" spellCheck={false} />
-        </label>
-        <button
-          className="btn btn-danger btn-huge" type="button" disabled={!entered || confirm !== "FALIT"}
-          onClick={() => act(async () => { await api.bankrupt(token); setGone(true); setConfirm(""); }, t("site.bankrupt.done"))}
-        >
-          {t("site.bankrupt.button")}
-        </button>
+        <div className="danger-act">
+          <label>
+            {t("site.bankrupt.type")}
+            <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" spellCheck={false} />
+          </label>
+          <button
+            className="btn btn-danger btn-huge" type="button" disabled={!entered || confirm !== "FALIT"}
+            onClick={() => act(async () => { await api.bankrupt(token); setGone(true); setConfirm(""); }, t("site.bankrupt.done"))}
+          >
+            {t("site.bankrupt.button")}
+          </button>
+        </div>
       </Card>
       </main>
     </div>
@@ -116,7 +120,11 @@ function TeamEditor({ team, disabled, onSave }: { team: TeamStatusDto; disabled:
   const [acclimatized, setAcclimatized] = useState(team.acclimatized);
   return (
     <form className="team-edit" onSubmit={(e) => { e.preventDefault(); onSave({ name, workload, clothing, acclimatized }); }}>
-      <Status tone={heatTone(team.state)}>{t(team.message_key)}</Status>
+      <p className="team-edit-head">
+        <strong>{team.name}</strong>
+        <Status tone={heatTone(team.state)}>{t(team.message_key)}</Status>
+        {team.state === "RED" && team.work_min !== null ? <span className="muted">{t("board.regime", { work: team.work_min, rest: team.rest_min ?? 0 })}</span> : null}
+      </p>
       <label>{t("site.team.name")}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
       <label>{t("decl.workload")}
         <select value={workload} onChange={(e) => setWorkload(e.target.value)}>{Object.keys(WORKLOAD_M).map((w) => <option key={w} value={w}>{t(`workload.${w}`)}</option>)}</select>

@@ -29,6 +29,8 @@
   --rule-strong: #8a877f;  /* borders of fields and controls (3:1 on paper) */
   --ink-soft: #55544f;     /* secondary text (6.8:1 on paper) */
   --ink-faint: #c9c6bd;    /* secondary text on ink */
+  --ink-hover: #2a2b30;    /* the primary button under the pointer */
+  --ink-raised: #24252a;   /* a surface lying on ink: the board's hatch */
 
   /* ---- colour: statuses, the only strong colours on a screen (SPEC §9.8: colour + icon + word) ---- */
   --ok: #1b6b3a;
@@ -82,4 +84,5 @@
   /* ---- motion: state only ---- */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --fast: 160ms;
+  --mid: 320ms;            /* a reading or a status moving to its new value */
 }

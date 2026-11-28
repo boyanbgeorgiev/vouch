@@ -4,13 +4,13 @@
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n";
-import { Banner, Card } from "../../ui/ui";
+import { Banner, Card, Seal } from "../../ui/ui";
 import { createShare, stopShare, type Streams } from "./logic";
 import type { ShareRow } from "./store";
 import { useWallet } from "./useWallet";
 
 export function Share() {
-  const { t, date, dateTime } = useI18n();
+  const { t, date, time, dateTime } = useI18n();
   const { days, shares, run } = useWallet();
   const ready = days.filter((d) => d.status !== "closing" && d.leaf_count > 0);
   const [picked, setPicked] = useState<string[]>([]);
@@ -45,9 +45,10 @@ export function Share() {
       <Card title={t("share.days")}>
         {ready.length === 0 ? <p>{t("share.none")}</p> : null}
         {ready.map((d) => (
-          <label key={d.day_id} className="check">
-            <input type="checkbox" checked={picked.includes(d.day_id)} onChange={() => toggle(d.day_id)} />{" "}
-            {date(d.t_start)} · {d.decl.site_code} · {d.status === "sealed" ? t("passport.sealed.short") : t("passport.no_tsa")}
+          <label key={d.day_id} className={picked.includes(d.day_id) ? "check pick pick-on" : "check pick"}>
+            <input type="checkbox" checked={picked.includes(d.day_id)} onChange={() => toggle(d.day_id)} />
+            <span className="grow"><strong>{date(d.t_start)}</strong> <span className="muted">{time(d.t_start)}–{time(d.t_end)} · {d.decl.site_code}</span></span>
+            <Seal none={d.status !== "sealed"}>{d.status === "sealed" ? t("passport.sealed.short") : t("passport.no_tsa")}</Seal>
           </label>
         ))}
       </Card>
@@ -65,7 +66,7 @@ export function Share() {
         <label>{t("share.views")}
           <input value={maxViews} onChange={(e) => setMaxViews(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder={t("share.views.none")} />
         </label>
-        <p>{t("share.sentence", { n: picked.length, what: t(`share.streams.${streams}`), days: ttl })}</p>
+        <p className="share-sum">{t("share.sentence", { n: picked.length, what: t(`share.streams.${streams}`), days: ttl })}</p>
         <button type="button" className="btn btn-primary btn-huge" disabled={picked.length === 0 || busy} onClick={() => void create()}>
           {busy ? t("common.loading") : t("share.create")}
         </button>
@@ -97,7 +98,7 @@ function ShareQr({ share, onClose }: { share: ShareRow; onClose: () => void }) {
   return (
     <div className="qr-full">
       {src ? <img src={src} alt={t("share.qr.alt")} /> : <p role="status">{t("common.loading")}</p>}
-      <p>{t("share.qr.until", { until: dateTime(share.expires_at) })}</p>
+      <p className="qr-until">{t("share.qr.until", { until: dateTime(share.expires_at) })}</p>
       <p className="muted">{t("share.qr.help")}</p>
       <div className="row">
         <button type="button" className="btn" onClick={() => navigator.clipboard?.writeText(share.url).then(() => setCopied(true), () => setCopied(false))}>

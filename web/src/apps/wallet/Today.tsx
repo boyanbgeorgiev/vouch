@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, type SiteInfoDto } from "../../api";
 import { CLOTHING_CAV, WORKLOAD_M, type Clothing, type Workload } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
-import { Banner, Card, heatTone, Status, Term, type Tone } from "../../ui/ui";
+import { Banner, Card, Gauge, heatTone, Live, PhaseBar, Status, StatusField, Term, type Tone, useTween } from "../../ui/ui";
 import { endShift, parseStationSticker, startShift } from "./logic";
 import { Scanner } from "./Scanner";
 import type { Decl } from "./store";
@@ -23,24 +23,32 @@ export function Today() {
     return () => clearInterval(id);
   }, []);
 
-  if (starting) return <StartShift onDone={() => setStarting(false)} />;
-
   const dose = today.dosePercent;
   const heat = today.heat;
   const st = heat?.status;
+  const wbgtNow = heat && heat.wbgt !== null ? heat.wbgt + demoOffsetC : null;
+  // the reading moves to a new value; the exact value is what a screen reader hears
+  const doseShown = useTween(dose);
+  const wbgtShown = useTween(wbgtNow);
+
+  if (starting) return <StartShift onDone={() => setStarting(false)} />;
+
   const age = (unix: number | null) => (unix === null ? t("today.sync.never") : t("today.sync.ago", { s: Math.max(0, now - unix) }));
+  const sending = (unix: number | null) => unix !== null && now - unix <= 90;
+  const phaseLen = st?.phase === "WORK" ? st.workMin : st?.restMin;
 
   return (
     <>
       {error ? <Banner tone="error">{t(`wallet.error.${error}`)}</Banner> : null}
+      {today.shift ? (
+        <p className="shiftbar"><Live /> <strong>{t("today.running")}</strong> <span>{t("today.since", { at: time(today.shift.tStart) })} · {today.shift.siteCode}</span></p>
+      ) : null}
       <Card title={t("today.noise")} className="card-dose">
         {today.shift ? (
           <div aria-live="polite">
-            <div className="dose-value">{dose === null ? "—" : `${num(dose, 0)} %`}</div>
-            <div className="dose-bar" role="img" aria-label={t("today.dose.bar", { pct: dose === null ? 0 : Math.round(dose) })}>
-              <div className={`dose-fill tone-bg-${today.band ? BAND_TONE[today.band] : "grey"}`} style={{ width: `${Math.min(100, dose ?? 0)}%` }} />
-            </div>
-            {today.band ? <Status tone={BAND_TONE[today.band]!}>{t(`noise.band.${today.band}`)}</Status> : <Status tone="grey">{t("today.nodata")}</Status>}
+            <div className="dose-value"><span aria-hidden="true">{doseShown === null ? "—" : `${num(doseShown, 0)} %`}</span><span className="sr-only">{dose === null ? "—" : `${num(dose, 0)} %`}</span></div>
+            <Gauge value={dose} tone={today.band ? BAND_TONE[today.band]! : "grey"} label={t("today.dose.bar", { pct: dose === null ? 0 : Math.round(dose) })} mark="100 %" />
+            {today.band ? <StatusField tone={BAND_TONE[today.band]!} title={t(`noise.band.${today.band}`)} /> : <StatusField tone="grey" title={t("today.nodata")} />}
             <dl className="facts">
               <div><dt>LEX,8h</dt><dd>{today.lex8h === null ? "—" : `${num(today.lex8h)} dB(A)`}</dd></div>
               <div><dt>{t("today.laeq")}</dt><dd>{today.laeqNow === null ? "—" : <Status tone={BAND_TONE[today.laeqBand ?? "green"]!}>{`${num(today.laeqNow)} dB(A)`}</Status>}</dd></div>
@@ -54,19 +62,23 @@ export function Today() {
 
       {today.shift && st ? (
         <Card title={t("today.heat")}>
-          <div aria-live="polite">
-            <p className="muted">{t("today.station", { site: today.shift.siteCode, id: today.shift.stationId.slice(0, 6) })}</p>
-            <div className="heat-row">
-              <div className="heat-wbgt">{heat.wbgt === null ? "—" : `${num(heat.wbgt + demoOffsetC)} °C`}<span> WBGT</span></div>
-              <Status tone={heatTone(st.state)} big>{t(st.messageKey)}</Status>
-            </div>
-            {st.state === "RED" && st.workMin !== null ? (
-              <p>
-                {t("board.regime", { work: st.workMin, rest: st.restMin ?? 0 })}
-                {st.phase ? <strong> · {t(st.phase === "WORK" ? "board.phase.work" : "board.phase.rest", { min: st.phaseLeftMin ?? 0 })}</strong> : null}
-              </p>
-            ) : null}
+          <div aria-live="polite" className="heat-row">
+            <div className="heat-wbgt"><span aria-hidden="true">{wbgtShown === null ? "—" : `${num(wbgtShown)} °C`}</span><span className="sr-only">{wbgtNow === null ? "—" : `${num(wbgtNow)} °C`}</span><span className="heat-unit"> WBGT</span></div>
+            <StatusField tone={heatTone(st.state)} title={t(st.messageKey)} aside={st.state === "RED" && st.workMin !== null ? `${st.workMin} / ${st.restMin ?? 0}` : undefined}>
+              {st.state === "RED" && st.workMin !== null ? (
+                <>
+                  <p className="field-text">{t("board.regime", { work: st.workMin, rest: st.restMin ?? 0 })}</p>
+                  {st.phase ? (
+                    <p className="field-phase">
+                      <strong>{t(st.phase === "WORK" ? "board.phase.work" : "board.phase.rest", { min: st.phaseLeftMin ?? 0 })}</strong>
+                      {phaseLen ? <PhaseBar part={1 - (st.phaseLeftMin ?? 0) / phaseLen} /> : null}
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+            </StatusField>
             {demoOffsetC !== 0 ? <p className="muted">{t("board.offset", { c: num(demoOffsetC) })}</p> : null}
+            <p className="muted">{t("today.station", { site: today.shift.siteCode, id: today.shift.stationId.slice(0, 6) })}</p>
             <p className="muted">{t("today.decl", { workload: t(`workload.${today.shift.decl.workload}`), clothing: t(`clothing.${today.shift.decl.clothing}`), acc: t(today.shift.decl.acclimatized ? "decl.acclimatized" : "decl.unacclimatized") })} · {t("code.I-02")}</p>
           </div>
         </Card>
@@ -74,8 +86,8 @@ export function Today() {
 
       <Card title={t("today.sync")}>
         <dl className="facts">
-          <div><dt>{t("device.badge")}</dt><dd>{age(today.lastBadgeTime)}</dd></div>
-          {today.shift ? <div><dt>{t("device.station")}</dt><dd>{age(today.lastStationTime)}</dd></div> : null}
+          <div><dt>{t("device.badge")} {sending(today.lastBadgeTime) ? <Live /> : null}</dt><dd>{age(today.lastBadgeTime)}</dd></div>
+          {today.shift ? <div><dt>{t("device.station")} {sending(today.lastStationTime) ? <Live /> : null}</dt><dd>{age(today.lastStationTime)}</dd></div> : null}
           <div><dt>{t("today.sync.server")}</dt><dd>{lastSync === null ? t("today.sync.never") : time(lastSync)}</dd></div>
         </dl>
         {invalid > 0 ? <p className="muted">{t("today.sync.invalid", { n: invalid })}</p> : null}
@@ -89,7 +101,6 @@ export function Today() {
       ) : (
         <button type="button" className="btn btn-primary btn-huge" onClick={() => setStarting(true)}>{t("today.start")}</button>
       )}
-      {today.shift ? <p className="muted">{t("today.started", { at: time(today.shift.tStart) })}</p> : null}
     </>
   );
 }

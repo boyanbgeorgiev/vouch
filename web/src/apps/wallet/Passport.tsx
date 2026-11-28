@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // "Passport" (F-20): the closed days. Details verify the day on the phone exactly as the doctor's page will.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DayResult } from "../../core/bundle";
 import { parseCert } from "../../core/cert";
 import { applyHolders, parseHolderCard } from "../../core/holder";
 import { parsePacket, TYPE_BADGE } from "../../core/packet";
 import { wbgt } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
-import { Banner, Card, Seal, Status } from "../../ui/ui";
+import { Banner, Card, Chevron, Seal, Status } from "../../ui/ui";
 import { verifyInWorker } from "../verify/client";
 import { DayCard } from "../verify/DayCard";
 import { useSimulated } from "../verify/labels";
@@ -71,8 +71,13 @@ function HolderPanel() {
   if (row) {
     return (
       <Card title={t("holder.title")} className="holder">
-        <p><Status tone="green">{t("holder.ok", { name: row.name, issuer: row.issuer, date: date(row.issued_at) })}</Status></p>
-        <p className="muted">{t("holder.keep")}</p>
+        <div className="proof">
+          <span className="proof-mark" aria-hidden="true">✓</span>
+          <div>
+            <p className="proof-what">{t("holder.ok", { name: row.name, issuer: row.issuer, date: date(row.issued_at) })}</p>
+            <p className="muted">{t("holder.keep")}</p>
+          </div>
+        </div>
       </Card>
     );
   }
@@ -100,15 +105,25 @@ function DayRowCard({ day, open, onToggle }: { day: DayRow; open: boolean; onTog
   const { run } = useWallet();
   const s = day.summary;
   const coverage = s ? Object.values(s.coverage) : [];
+  // the seal is pressed on when the timestamp arrives while this row is on the screen, and only then
+  const was = useRef(day.status);
+  const [stamped, setStamped] = useState(false);
+  useEffect(() => {
+    if (was.current === "closing" && day.status === "sealed") setStamped(true);
+    was.current = day.status;
+  }, [day.status]);
   return (
     <Card className="dayrow">
       <button type="button" className="dayrow-head" aria-expanded={open} onClick={onToggle}>
-        <span>
+        <span className="dayrow-when">
           <strong>{date(day.t_start)}</strong> <span className="muted">{time(day.t_start)}–{time(day.t_end)} · {day.decl.site_code}</span>
         </span>
-        {day.status === "closing" ? <Status tone="grey">{t("passport.closing")}</Status> : null}
-        {day.status === "sealed" ? <Seal>{t("passport.sealed", { tsa: day.tsa.map((x) => t(`tsa.${x.tsa}`)).join(", ") })}</Seal> : null}
-        {day.status === "sealed_no_tsa" ? <Seal none>{t("passport.no_tsa")}</Seal> : null}
+        <span className="dayrow-end">
+          {day.status === "closing" ? <Status tone="grey">{t("passport.closing")}</Status> : null}
+          {day.status === "sealed" ? <span className={stamped ? "seal-in" : undefined}><Seal>{t("passport.sealed", { tsa: day.tsa.map((x) => t(`tsa.${x.tsa}`)).join(", ") })}</Seal></span> : null}
+          {day.status === "sealed_no_tsa" ? <Seal none>{t("passport.no_tsa")}</Seal> : null}
+          {day.status !== "closing" ? <Chevron open={open} /> : null}
+        </span>
       </button>
       {s ? (
         <dl className="facts">
