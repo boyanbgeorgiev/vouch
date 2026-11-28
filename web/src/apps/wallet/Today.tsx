@@ -48,7 +48,9 @@ export function Today() {
           <div aria-live="polite">
             <div className="dose-value"><span aria-hidden="true">{doseShown === null ? "—" : `${num(doseShown, 0)} %`}</span><span className="sr-only">{dose === null ? "—" : `${num(dose, 0)} %`}</span></div>
             <Gauge value={dose} tone={today.band ? BAND_TONE[today.band]! : "grey"} label={t("today.dose.bar", { pct: dose === null ? 0 : Math.round(dose) })} mark="100 %" />
-            {today.band ? <StatusField tone={BAND_TONE[today.band]!} title={t(`noise.band.${today.band}`)} /> : <StatusField tone="grey" title={t("today.nodata")} />}
+            {today.band ? <StatusField tone={BAND_TONE[today.band]!} title={t(`noise.band.${today.band}`)} /> : today.soundless ? (
+              <StatusField tone="grey" title={t("today.nosound")}><p>{t(today.uncalibrated ? "today.nosound.uncal" : "today.nosound.mic")}</p></StatusField>
+            ) : <StatusField tone="grey" title={t("today.nodata")} />}
             <dl className="facts">
               <div><dt>LEX,8h</dt><dd>{today.lex8h === null ? "—" : `${num(today.lex8h)} dB(A)`}</dd></div>
               <div><dt>{t("today.laeq")}</dt><dd>{today.laeqNow === null ? "—" : <Status tone={BAND_TONE[today.laeqBand ?? "green"]!}>{`${num(today.laeqNow)} dB(A)`}</Status>}</dd></div>

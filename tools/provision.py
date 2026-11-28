@@ -129,12 +129,14 @@ class DeviceOptions:
     url: Optional[str] = None      # SETURL; defaults to the server URL
 
 
-NOMINAL_CAL_CDB = 12000  # INMP441: dB SPL = dBFS + 120.00 (SPEC §6.6, step 5 for --uncalibrated)
+# The INMP441's nominal dB SPL = dBFS + 120.00. It has no meaning for the DFR0034 badge (analog amplifier on the
+# ADC): that firmware sends no sound level at all while the certificate says UNCALIBRATED (B-02), so for a real
+# badge --uncalibrated is a transport test only. Simulators send dB(A) directly and ignore the offset.
+NOMINAL_CAL_CDB = 12000
 
 
 def cal_cdb(o: DeviceOptions) -> int:
-    """The badge's cal_offset_cdb: --cal, or the nominal 12000 for --uncalibrated (never 0, which would put
-    every LAeq about 120 dB too low)."""
+    """The badge's cal_offset_cdb: --cal from calibrate.py, or the placeholder for --uncalibrated."""
     return NOMINAL_CAL_CDB if o.uncalibrated else (o.cal or 0)
 
 
@@ -434,6 +436,9 @@ def run_device(args) -> int:
     print(f"{result['kind']} {result['device_id']} provisioned{' (SIM)' if args.sim else ''}, "
           f"label {result['label'] or '-'}")
     print(f"sticker {result['sticker']}" + ("  (holds the claim code: keep it private)" if o.kind == "badge" else ""))
+    if o.kind == "badge" and o.uncalibrated and not args.sim:
+        print("NOTE: UNCALIBRATED real badge: a transport test only. It sends signed records without sound levels;"
+              " run tools/calibrate.py with a reference meter and provision again with --cal for real numbers.")
     return 0
 
 
@@ -462,7 +467,8 @@ def main() -> int:
     d.add_argument("--outdoor", action="store_true", help="station in the sun (OUTDOOR flag, A-01)")
     cal = d.add_mutually_exclusive_group()
     cal.add_argument("--cal", type=int, help="badge calibration offset in 1/100 dB, e.g. 12000 (A-06)")
-    cal.add_argument("--uncalibrated", action="store_true", help="badge without a reference meter (W-13)")
+    cal.add_argument("--uncalibrated", action="store_true",
+                     help="badge without a reference calibration (W-13): a real badge then sends no sound levels")
     d.add_argument("--label", help="registry label (default: SIM for --sim)")
     d.add_argument("--server", default=os.environ.get("PSP_SERVER", DEFAULT_SERVER), help="backend base URL")
     d.add_argument("--url", help="base URL written to the device with SETURL (default: --server)")

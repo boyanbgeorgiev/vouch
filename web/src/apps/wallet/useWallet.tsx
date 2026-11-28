@@ -43,7 +43,7 @@ export const useWallet = (): WalletState => {
 };
 
 const now = () => Math.floor(Date.now() / 1000);
-const EMPTY: TodayModel = { paired: false, badgeId: null, demo: false, shift: null, dosePercent: null, lex8h: null, band: null, laeqNow: null, laeqBand: null, heat: null, lastBadgeTime: null, lastStationTime: null };
+const EMPTY: TodayModel = { paired: false, badgeId: null, demo: false, shift: null, dosePercent: null, lex8h: null, band: null, laeqNow: null, laeqBand: null, heat: null, lastBadgeTime: null, lastStationTime: null, soundless: false, uncalibrated: false };
 
 export function WalletProvider({ children, fallback, failed }: { children: ReactNode; fallback: ReactNode; failed: ReactNode }) {
   const [store, setStore] = useState<Store | null>(null);

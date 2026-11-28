@@ -246,6 +246,23 @@ describe("a shift from start to a sealed day (F-17…F-21)", () => {
     expect((await syncOnce(deps)).closed.length).toBe(1);
   });
 
+  it("B-02: a fresh badge record without a sound level gives no dose and says why", async () => {
+    const { deps, state, at } = setup();
+    await pairBadge(deps, BADGE, CLAIM);
+    await startShift(deps, STATION, DECL);
+    const seed = h(V.seeds.badge.seed);
+    // what an uncalibrated DFR0034 badge sends: LAeq and LAFmax NaN, valid_s 0
+    const silent = signPacket(packetBody({ type: 2, deviceId: publicKey(seed).slice(0, 8), counter: 7, time: T0 + 10, values: [Number.NaN, Number.NaN, 0, 0] }), seed);
+    state.inbox.push({ seq: 1, data: bytesToHex(silent), sealed: false });
+    at(T0 + 15);
+    await syncOnce(deps);
+    const today = await todayModel(deps);
+    expect([today.dosePercent, today.lex8h, today.laeqNow, today.band]).toEqual([null, null, null, null]);
+    expect(today.soundless).toBe(true);
+    at(T0 + 10 + 31); // no longer fresh: then it is plain "no data"
+    expect((await todayModel(deps)).soundless).toBe(false);
+  });
+
   it("T-18: without fresh data the heat status is GREY and the dose has no value", async () => {
     const { deps, at } = setup();
     await pairBadge(deps, BADGE, CLAIM);

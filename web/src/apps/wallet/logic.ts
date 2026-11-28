@@ -444,6 +444,10 @@ export interface TodayModel {
   heat: { wbgt: number | null; status: TeamStatus } | null;
   lastBadgeTime: number | null;
   lastStationTime: number | null;
+  /** B-02: the badge's newest record is fresh but carries no sound level (uncalibrated DFR0034, or a broken microphone) */
+  soundless: boolean;
+  /** the badge's certificate says UNCALIBRATED (W-13) */
+  uncalibrated: boolean;
 }
 
 const previousHeat = new Map<string, HeatState>();
@@ -457,6 +461,7 @@ export async function todayModel(deps: Deps, demoOffsetC = 0): Promise<TodayMode
     paired: !!pairing, badgeId: pairing?.device_id ?? null, demo: false,
     shift: shift ? { stationId: shift.station_id, siteCode: shift.site_code, tStart: shift.t_start, decl: shift.decl } : null,
     dosePercent: null, lex8h: null, band: null, laeqNow: null, laeqBand: null, heat: null, lastBadgeTime: null, lastStationTime: null,
+    soundless: false, uncalibrated: false,
   };
   if (pairing) {
     const cert = await deps.store.getCert(pairing.device_id);
@@ -465,11 +470,15 @@ export async function todayModel(deps: Deps, demoOffsetC = 0): Promise<TodayMode
     if (cert && last) {
       m.demo = cert.demo;
       m.lastBadgeTime = last.time;
+      m.uncalibrated = parseCert(cert.raw).uncalibrated;
       const v = parsePacket(last.raw).values;
-      if (now - last.time <= 3 * cert.interval_s && v[2] > 0 && !Number.isNaN(v[0])) {
+      const fresh = now - last.time <= 3 * cert.interval_s;
+      if (fresh && v[2] > 0 && !Number.isNaN(v[0])) {
         m.laeqNow = v[0];
         m.laeqBand = noiseBand(v[0]);
       }
+      // records arrive, signed, but without a level: say why there is no dose instead of a bare "no data"
+      m.soundless = fresh && !(v[2] > 0 && !Number.isNaN(v[0]));
       if (shift) {
         const e = exposure(rows.filter((r) => r.time >= shift.t_start).map((r) => {
           const x = parsePacket(r.raw).values;

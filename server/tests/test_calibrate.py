@@ -80,10 +80,52 @@ def test_one_good_run():
     assert any("cal_offset_cdb = 12010" in line for line in log)
 
 
-def test_wide_spread_repeats_once_then_takes_the_mean():
+def test_wide_spread_twice_gives_no_value():
+    """B-02: a spread above 1.5 dB after the repeat is a failure, never a mean that goes to --cal."""
     badge = FakeBadge([-50.0, -40.0, -30.0] * 2)
     answers = iter(["", "70.0", "", "82.0", "", "90.0"] * 2)  # offsets 120, 122, 120: spread 2 dB
-    value, log = calibrate.run(badge, ask=lambda _: next(answers), say=lambda _: None, seconds=3, clock=Clock())
+    with pytest.raises(calibrate.CalibrationError) as e:
+        calibrate.run(badge, ask=lambda _: next(answers), say=lambda _: None, seconds=3, clock=Clock())
     assert badge.commands == ["RAWDB", "STOP"] * 6
-    assert value == round((120 + 122 + 120) / 3 * 100)
-    assert any("still above" in line for line in log)
+    assert any("repeating once" in line for line in e.value.log)
+    assert "FAILED" in e.value.log[-1] and not any("cal_offset_cdb" in line for line in e.value.log)
+
+
+def test_wide_spread_once_then_good_gives_the_second_run():
+    badge = FakeBadge([-50.0, -40.0, -30.0, -50.0, -40.0, -30.0])
+    answers = iter(["", "70.0", "", "82.0", "", "90.0", "", "70.0", "", "80.0", "", "90.0"])
+    value, _ = calibrate.run(badge, ask=lambda _: next(answers), say=lambda _: None, seconds=3, clock=Clock())
+    assert value == 12000
+
+
+class SparseBadge(FakeBadge):
+    """Mostly log lines: far fewer RAW seconds than the recording time."""
+
+    def readline(self) -> bytes:
+        self.n += 1
+        if self.streaming and self.n % 10 == 0:
+            return f"RAW 1795860000 {self.level:.2f}\n".encode()
+        return b"[0] WARN audio: invalid sound window\n" if self.streaming else b""
+
+
+@pytest.mark.parametrize("badge, answers, why", [
+    (SparseBadge([-50.0, -40.0, -30.0]), ["", "70"], "RAW seconds"),
+    (FakeBadge([-0.5, -40.0, -30.0]), ["", "70"], "clipped"),
+    (FakeBadge([float("nan"), -40.0, -30.0]), ["", "70"], "not numbers"),
+    (FakeBadge([-50.0, -40.0, -30.0]), ["", "seventy"], "not a number"),
+    (FakeBadge([-50.0, -40.0, -30.0]), ["", "12"], "outside"),
+    (FakeBadge([-50.0, -40.0, -30.0]), ["", "70", "", "72", "", "90"], "less than 5 dB apart"),
+    (FakeBadge([-50.0, -50.0, -30.0]), ["", "70", "", "80", "", "90"], "did not get louder"),
+])
+def test_bad_input_fails_closed(badge, answers, why):
+    it = iter(answers)
+    with pytest.raises(calibrate.CalibrationError, match=why) as e:
+        calibrate.run(badge, ask=lambda _: next(it), say=lambda _: None, seconds=3, clock=Clock())
+    assert not any("cal_offset_cdb" in line for line in e.value.log)
+
+
+def test_parse_raw_marks_values_that_are_not_numbers():
+    import math
+    assert math.isnan(calibrate.parse_raw("RAW 1795860000 nan"))
+    assert math.isnan(calibrate.parse_raw("RAW 1795860000 inf"))
+    assert math.isnan(calibrate.parse_raw("RAW 1795860000 -4x"))
