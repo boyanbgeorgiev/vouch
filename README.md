@@ -56,6 +56,7 @@
 
 | Документ | Какво е |
 | --- | --- |
+| [docs/software-backlog.md](docs/software-backlog.md) | Актуални задачи за Боян: интеграция на устройствата, проверки, нови измервания и GitHub issues |
 | [spec/SPEC.md](spec/SPEC.md) | Техническа спецификация v1.1, единственият източник на истина |
 | [docs/spec-addendum-holder.md](docs/spec-addendum-holder.md) | v1.1: носител на значката — формат D-09, проверка, модел на заплахите |
 | [docs/decisions.md](docs/decisions.md) | Отговорите на Q-01…Q-07 и решенията D-00…D-09, включително отклоненията от спецификацията |
