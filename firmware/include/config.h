@@ -4,10 +4,14 @@
 
 #include "root_pub.h"  // ROOT_PUB, ROOT_KEY_ID (tools/provision.py init-root)
 
-#define FW_VERSION "0.3.1"
-
 #ifndef PSP_DEVICE_TYPE
 #error "PSP_DEVICE_TYPE must be 1 (station) or 2 (badge); set by platformio.ini"
+#endif
+
+#if PSP_DEVICE_TYPE == 1
+#define FW_VERSION "0.3.1"
+#else
+#define FW_VERSION "0.3.2"
 #endif
 
 // Server. SETURL overrides it in NVS (`url`). The MQTT URI is derived from it: https://h → wss://h/mqtt.
@@ -53,10 +57,7 @@
 #error "The badge wiring requires the Waveshare ESP32-S3-Zero profile"
 #endif
 #define PIN_RGB 21       // onboard WS2812 data
-#define PIN_I2S_WS 5     // Zero pad 5
-#define PIN_I2S_SCK 6    // Zero pad 6
-#define PIN_I2S_SD 7     // Zero pad 7
-// SPEC §3.3: some ESP-IDF 4.x versions swap left and right. If the samples are only zeros, set this to 1
-// (RIGHT), or write NVS `i2s_ch` = 1, which wins over this default.
-#define I2S_CHANNEL_DEFAULT 0  // 0 = LEFT (L/R to GND), 1 = RIGHT
+#define PIN_SOUND_ADC 7  // DFR0034, ADC1_CH6, through the external bias/attenuation network
+#define PIN_ENV_SDA 8    // HW-290 (GY-87) I2C
+#define PIN_ENV_SCL 9
 #endif

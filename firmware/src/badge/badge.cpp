@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The badge (SPEC §3.3, §6.7, §7.3, F-06, F-07): INMP441 over I2S at 48 kHz, A-07 in audio_task, one signed
-// type-2 packet per interval. Audio lives only in the DMA buffers and the 480-sample read buffer, which is
-// overwritten on every read: nothing is recorded, stored or sent except the four A-07 numbers.
+// Badge: DFR0034 sound sensor via ADC1 DMA, A-07 at 48 kHz, one signed type-2 packet per interval.
+// Samples are processed in transient buffers; only the four noise measurements leave for the paired wallet.
+// HW-290's BMP180 temperature and pressure are available locally through ENV.
 // link_task (F-08) keeps the newest packet of the station set with SETSTATION; packet_task links to it (D-01).
 // With PSP_SEAL (F-09) packets leave sealed for the paired wallet (D-06): link_task also keeps its X25519 key
 // (GET .../recipient, NVS `wallet_pub`) and device_wire seals each batch on its way out.
 #include <ArduinoJson.h>
-#include <driver/i2s.h>
+#include <driver/adc.h>
+#include <esp_adc_cal.h>
 #include <esp32-hal-rgb-led.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <math.h>
 
 #include "app.h"
+#include "analog_sound.h"
+#include "environment.h"
 #include "psp_link.h"
 #include "psp_noise.h"
 
-#define I2S_PORT I2S_NUM_0
 #define READ_SAMPLES 480  // 10 ms reads: wall-clock window quantization stays within the 1% allowance
-#define WARMUP_SAMPLES (PSP_NOISE_FS / 2)  // the first 0.5 s after the I2S start are dropped (§6.7)
+#define WARMUP_SAMPLES (PSP_NOISE_FS / 2)  // the first 0.5 s after the ADC start are dropped (§6.7)
 
 struct Closed {
     uint32_t k, gen;
@@ -27,7 +29,28 @@ struct Closed {
 };
 
 static psp_noise s_meter;
-static QueueHandle_t s_closed, s_i2s_events;
+static QueueHandle_t s_closed;
+static constexpr uint8_t ADC_CHANNEL = ADC1_CHANNEL_6;
+static_assert(PIN_SOUND_ADC == 7, "ESP32-S3 GPIO7 is ADC1 channel 6");
+static esp_adc_cal_characteristics_t s_adc_cal;
+
+static portMUX_TYPE s_sound_mux = portMUX_INITIALIZER_UNLOCKED;
+struct SoundReading {
+    float dbfs;
+    uint16_t minimum, maximum, bias_mv;
+    uint32_t sample_ms;
+    bool valid;
+};
+static SoundReading s_sound = {NAN, 0, 0, 0, 0, false};
+
+static void sound_update(float dbfs, const AdcWindow &window, bool valid) {
+    SoundReading reading = {valid ? dbfs : NAN, window.minimum, window.maximum,
+        uint16_t(window.count ? esp_adc_cal_raw_to_voltage(window.mean(), &s_adc_cal) : 0),
+        millis(), valid};
+    portENTER_CRITICAL(&s_sound_mux);
+    s_sound = reading;
+    portEXIT_CRITICAL(&s_sound_mux);
+}
 static volatile bool s_rawdb = false, s_mic_err = false;
 
 // Written by link_task (core 0) and read by packet_task (core 1) and net_task (core 0), under s_link_mux.
@@ -39,33 +62,59 @@ static bool s_wallet_have = false;
 
 // ---- tasks ----------------------------------------------------------------------------------------------
 
-static bool i2s_start() {
-    i2s_config_t cfg = {};
-    cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
-    cfg.sample_rate = PSP_NOISE_FS;
-    cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;
-    cfg.channel_format = store_get_u8("i2s_ch", I2S_CHANNEL_DEFAULT) ? I2S_CHANNEL_FMT_ONLY_RIGHT : I2S_CHANNEL_FMT_ONLY_LEFT;
-    cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
-    cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
-    cfg.dma_buf_count = 8;  // 8 × 480 × 4 B = 15 KB
-    cfg.dma_buf_len = 480;
-    cfg.use_apll = false;
-    i2s_pin_config_t pins = {};
-    pins.mck_io_num = I2S_PIN_NO_CHANGE;
-    pins.bck_io_num = PIN_I2S_SCK;
-    pins.ws_io_num = PIN_I2S_WS;
-    pins.data_out_num = I2S_PIN_NO_CHANGE;
-    pins.data_in_num = PIN_I2S_SD;
-    if (i2s_driver_install(I2S_PORT, &cfg, 16, &s_i2s_events) != ESP_OK) return false;
-    if (i2s_set_pin(I2S_PORT, &pins) != ESP_OK) { i2s_driver_uninstall(I2S_PORT); return false; }
-    i2s_zero_dma_buffer(I2S_PORT);
+static bool adc_start() {
+    adc_digi_init_config_t init = {};
+    init.max_store_buf_size = 8 * READ_SAMPLES * sizeof(adc_digi_output_data_t);
+    init.conv_num_each_intr = READ_SAMPLES * sizeof(adc_digi_output_data_t);
+    init.adc1_chan_mask = 1u << ADC_CHANNEL;
+    if (adc_digi_initialize(&init) != ESP_OK) return false;
+
+    adc_digi_pattern_config_t pattern = {};
+    pattern.atten = ADC_ATTEN_DB_12;
+    pattern.channel = ADC_CHANNEL;
+    pattern.unit = 0;  // zero-based ADC1 in ESP-IDF 4.4's DMA pattern
+    pattern.bit_width = 12;
+    adc_digi_configuration_t cfg = {};
+    cfg.pattern_num = 1;
+    cfg.adc_pattern = &pattern;
+    cfg.sample_freq_hz = PSP_NOISE_FS;
+    cfg.conv_mode = ADC_CONV_SINGLE_UNIT_1;
+    cfg.format = ADC_DIGI_OUTPUT_FORMAT_TYPE2;  // ESP32-S3: 4 bytes per result
+    // Characterize the ADC before the continuous driver acquires its ADC1 lock.
+    esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_12, ADC_WIDTH_BIT_12, 1100, &s_adc_cal);
+    if (adc_digi_controller_configure(&cfg) != ESP_OK || adc_digi_start() != ESP_OK) {
+        adc_digi_deinitialize();
+        return false;
+    }
     return true;
+}
+
+static void adc_stop() {
+    adc_digi_stop();
+    adc_digi_deinitialize();
+}
+
+static esp_err_t adc_read(int32_t *out, uint32_t &n, AdcWindow &block) {
+    static adc_digi_output_data_t dma[READ_SAMPLES];
+    uint32_t got = 0;
+    esp_err_t result = adc_digi_read_bytes(reinterpret_cast<uint8_t *>(dma), sizeof dma, &got, 100);
+    if (result != ESP_OK) return result;
+    if (!got || got > sizeof dma || got % sizeof dma[0]) return ESP_ERR_INVALID_SIZE;
+    n = got / sizeof dma[0];
+    for (uint32_t i = 0; i < n; ++i) {
+        const auto &sample = dma[i].type2;
+        if (sample.unit != 0 || sample.channel != ADC_CHANNEL) return ESP_ERR_INVALID_RESPONSE;
+        block.add(sample.data);
+        out[i] = adc_to_pcm24(sample.data);
+    }
+    return ESP_OK;
 }
 
 static void audio_task(void *) {
     esp_task_wdt_add(nullptr);
     static int32_t buf[READ_SAMPLES];
-    bool installed = false, partial_second = true, window_fault = false;
+    bool installed = false, partial_second = true;
+    AdcWindow window;
     bool open = false, partial_interval = true;
     uint32_t skipped = 0, second = now_unix(), cur_k = 0, cur_gen = time_generation();
     uint16_t cur_interval = 0;
@@ -73,35 +122,30 @@ static void audio_task(void *) {
     for (;;) {
         esp_task_wdt_reset();
         if (!installed) {
-            installed = i2s_start();
+            installed = adc_start();
             if (!installed) {
                 s_mic_err = true;
-                LOGE("audio", "I2S start failed; retrying");
+                LOGE("audio", "ADC1 DMA start failed; retrying");
                 vTaskDelay(pdMS_TO_TICKS(1000));
                 continue;
             }
             psp_noise_init(&s_meter);
             skipped = 0;
+            window = {};
             partial_second = true;
             open = false;
         }
-        size_t got = 0;
-        esp_err_t result = i2s_read(I2S_PORT, buf, sizeof buf, &got, pdMS_TO_TICKS(100));
-        uint32_t n = got / sizeof(int32_t);
-        i2s_event_t event;
-        while (xQueueReceive(s_i2s_events, &event, 0) == pdTRUE) {
-            if (event.type == I2S_EVENT_RX_Q_OVF || event.type == I2S_EVENT_DMA_ERROR) window_fault = true;
-        }
-        if (result != ESP_OK || !got || got % sizeof(int32_t)) {
-            window_fault = true;
+        uint32_t n = 0;
+        AdcWindow block;
+        esp_err_t result = adc_read(buf, n, block);
+        if (result != ESP_OK) {
+            if (!s_mic_err) LOGW("audio", "invalid ADC DMA read (%d); restarting", int(result));
             s_mic_err = true;
-            // A failed driver must never spin at audio priority and starve the other core-1 tasks.
-            if (result != ESP_OK) {
-                i2s_driver_uninstall(I2S_PORT);
-                installed = false;
-                vTaskDelay(pdMS_TO_TICKS(100));
-                continue;
-            }
+            sound_update(NAN, {}, false);
+            adc_stop();
+            installed = false;
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
         }
         if (skipped < WARMUP_SAMPLES) {
             skipped += n;
@@ -118,17 +162,18 @@ static void audio_task(void *) {
                 partial_second = true;
                 cur_gen = gen;
             } else {
-                float dbfs;
-                bool good = psp_noise_end_second(&s_meter, !partial_second && !window_fault, &dbfs);
+                float dbfs = NAN;
+                bool good = psp_noise_end_second(&s_meter, !partial_second && window.usable(), &dbfs);
                 if (!partial_second) {
-                    if (!good && !s_mic_err) LOGW("audio", "invalid audio window: check wiring, L/R and I2S overflow");
+                    if (!good && !s_mic_err) LOGW("audio", "invalid sound window: check bias, wiring and ADC DMA");
                     s_mic_err = !good;
+                    sound_update(dbfs, window, good);
                 }
                 if (good && s_rawdb) serial_reply("RAW %lu %.2f", (unsigned long)(time_valid() ? second : 0), dbfs);
                 partial_second = false;
             }
-            if (time_valid() && g_id.has_cert && g_state == ST_RUN) {
-                uint16_t interval = g_id.cf.interval_s;
+            uint16_t interval = g_id.has_cert ? g_id.cf.interval_s : 0;
+            if (time_valid() && interval && g_state == ST_RUN) {
                 uint32_t k = now / interval;
                 if (!open || cur_interval != interval) {
                     psp_noise_take(&s_meter);
@@ -148,9 +193,9 @@ static void audio_task(void *) {
                 psp_noise_take(&s_meter); // bound counters during unprovisioned RAWDB operation
             }
             second = now;
-            window_fault = false;
+            window = {};
         }
-        for (uint32_t i = 0; i < n; i++) buf[i] >>= 8;
+        window.merge(block);
         psp_noise_feed(&s_meter, buf, n);
     }
 }
@@ -158,12 +203,25 @@ static void audio_task(void *) {
 static void packet_task(void *) {
     esp_task_wdt_add(nullptr);
     Closed c;
+    bool warned_cal = false;
     for (;;) {
         esp_task_wdt_reset();
         if (xQueueReceive(s_closed, &c, pdMS_TO_TICKS(1000)) != pdTRUE) continue;
         uint16_t interval = c.interval;
-        if (!g_id.has_cert || interval != g_id.cf.interval_s || c.gen != time_generation()) continue;
-        psp_noise_values v = psp_noise_values_of(&c.sums, g_id.cf.cal_offset_cdb / 100.0f, interval);
+        if (!g_id.has_cert || !interval || g_state != ST_RUN ||
+            interval != g_id.cf.interval_s || c.gen != time_generation()) continue;
+        const int16_t certified_cal = g_id.cf.cal_offset_cdb;
+        const bool calibrated = sound_calibration_usable(
+            store_get_str("dfr0034_cal", "") == String(certified_cal),
+            (g_id.cf.flags & PSP_FLAG_UNCALIBRATED) != 0, g_id.cal, certified_cal);
+        psp_noise_values v = psp_noise_values_of(&c.sums, certified_cal / 100.0f, interval);
+        if (!calibrated) {
+            // The INMP441's nominal offset has no meaning for an analog amplifier and ADC.
+            v.laeq = v.lafmax = NAN;
+            v.valid_s = 0;
+            if (!warned_cal) LOGW("audio", "DFR0034 needs reference calibration; SPL unavailable");
+        }
+        warned_cal = !calibrated;
         psp_packet_fields f = {};
         f.time = c.k * interval;
         f.values[0] = v.laeq;
@@ -304,7 +362,10 @@ bool device_command(const String &cmd, const String &args) {
             return true;
         }
         bool recertify = g_id.has_cert && g_id.cf.cal_offset_cdb != cdb;
-        if (!store_set_cal((int16_t)cdb)) { serial_reply("ERR storage"); return true; }
+        if (!store_set_cal((int16_t)cdb) || !store_set_str("dfr0034_cal", String(cdb).c_str())) {
+            serial_reply("ERR storage");
+            return true;
+        }
         if (recertify) {
             LOGW("store", "calibration changed: SETCERT with a new certificate needed");
         }
@@ -327,10 +388,29 @@ bool device_command(const String &cmd, const String &args) {
         serial_reply("OK station=%s", id.isEmpty() ? "none" : id.c_str());
         return true;
     }
+    if (cmd == "SOUND") {
+        portENTER_CRITICAL(&s_sound_mux);
+        SoundReading reading = s_sound;
+        portEXIT_CRITICAL(&s_sound_mux);
+        if (millis() - reading.sample_ms > 3000 || !reading.sample_ms) {
+            serial_reply("ERR sound: no recent ADC window");
+        } else if (!reading.valid) {
+            serial_reply("ERR sound: invalid ADC window adc_min=%u adc_max=%u bias_mv=%u",
+                         reading.minimum, reading.maximum, reading.bias_mv);
+        } else {
+            serial_reply("OK raw_dbfs=%.2f adc_min=%u adc_max=%u bias_mv=%u",
+                         reading.dbfs, reading.minimum, reading.maximum, reading.bias_mv);
+        }
+        return true;
+    }
+    if (cmd == "ENV") {
+        EnvironmentReading reading;
+        if (!environment_latest(reading)) serial_reply("ERR env: no valid BMP180 reading");
+        else serial_reply("OK temperature_c=%.1f pressure_hpa=%.2f", reading.temperature_c, reading.pressure_hpa);
+        return true;
+    }
     if (cmd == "SETI2S") {
-        if (args != "LEFT" && args != "RIGHT") { serial_reply("ERR usage: SETI2S LEFT|RIGHT"); return true; }
-        if (!store_set_u8("i2s_ch", args == "RIGHT" ? 1 : 0)) { serial_reply("ERR storage"); return true; }
-        serial_reply("OK i2s (REBOOT to apply)");
+        serial_reply("ERR DFR0034 uses ADC1");
         return true;
     }
     if (cmd == "RAWDB") {
@@ -378,7 +458,10 @@ void device_setup() {
     configASSERT(s_closed);
     uint8_t pub[PSP_PUB_LEN];
     if (PSP_SEAL && parse_hex(store_get_str("wallet_pub", ""), pub, sizeof pub)) set_wallet(pub);
+    LOGI("sensor", "DFR0034 ADC GPIO%d; BMP180 SDA GPIO%d SCL GPIO%d",
+         PIN_SOUND_ADC, PIN_ENV_SDA, PIN_ENV_SCL);
     xTaskCreatePinnedToCore(audio_task, "audio", 6144, nullptr, 5, nullptr, 1);
     xTaskCreatePinnedToCore(packet_task, "packet", 6144, nullptr, 3, nullptr, 1);
     xTaskCreatePinnedToCore(link_task, "link", 8192, nullptr, 1, nullptr, 0);
+    environment_start();
 }
