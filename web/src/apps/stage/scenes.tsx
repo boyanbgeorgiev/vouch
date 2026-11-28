@@ -150,7 +150,7 @@ export function SceneDevices({ live, token, presenter }: SceneProps) {
       <Lede>{t("stage.s1.lede")}</Lede>
       <div className="duo">
         <section>
-          <h3>{t("stage.s1.station")}</h3>
+          <h2>{t("stage.s1.station")}</h2>
           <p>{t("stage.s1.station.text")}</p>
           <Facts rows={[
             [t("stage.id"), <span className="mono">{stationId ?? "—"}</span>],
@@ -159,7 +159,7 @@ export function SceneDevices({ live, token, presenter }: SceneProps) {
           ]} />
         </section>
         <section>
-          <h3>{t("stage.s1.badge")}</h3>
+          <h2>{t("stage.s1.badge")}</h2>
           <p>{t("stage.s1.badge.text")}</p>
           <Facts rows={[
             [t("stage.id"), <span className="mono">{demo?.badge_id ?? "—"}</span>],
@@ -277,7 +277,7 @@ export function ScenePacket({ live }: SceneProps) {
         </div>
       </div>
 
-      <h3>{t("stage.s2.board")}</h3>
+      <h2>{t("stage.s2.board")}</h2>
       <Framed src="/board" title={t("stage.s2.board")} base={1100} wide />
 
       <Hood label={t("stage.hood.packet")}>
@@ -353,7 +353,7 @@ export function ScenePair({ live, wallet, token, presenter }: SceneProps) {
         </div>
       ) : null}
 
-      <h3>{t("stage.who")}</h3>
+      <h2>{t("stage.who")}</h2>
       <Facts rows={[
         [t("stage.party.phone"), t("stage.s3.who.phone")],
         [t("stage.party.relay"), t("stage.s3.who.relay")],
@@ -432,7 +432,7 @@ export function SceneShift({ live, wallet, token, presenter }: SceneProps) {
 
       {shift ? (
         <>
-          <h3>{t("stage.s4.feed", { badge: inShift.filter((p) => p.type === 2).length, station: inShift.filter((p) => p.type === 1).length })}</h3>
+          <h2>{t("stage.s4.feed", { badge: inShift.filter((p) => p.type === 2).length, station: inShift.filter((p) => p.type === 1).length })}</h2>
           <table className="feed">
             <thead><tr><th>{t("stage.s4.col.time")}</th><th>{t("stage.s4.col.from")}</th><th>{t("stage.s4.col.value")}</th><th>{t("stage.s4.col.proof")}</th></tr></thead>
             <tbody>
@@ -526,7 +526,7 @@ export function SceneSeal({ live, wallet }: SceneProps) {
 
       {day ? (
         <>
-          <h3>{t("stage.s5.process", { day: day.label })}</h3>
+          <h2>{t("stage.s5.process", { day: day.label })}</h2>
           <ol className="checks checks-steps" aria-live="polite">
             <Check state={closing ? "wait" : "ok"} detail={closing ? t("stage.s5.wait.detail", { s: waitLeft }) : null}>{t("stage.s5.wait")}</Check>
             <Check state={closing ? "todo" : "ok"} detail={closing ? null : t("stage.s5.order.detail", { n: day.leaf_count, station, badge: Math.max(0, day.leaf_count - station) })}>{t("stage.s5.order")}</Check>
@@ -538,7 +538,7 @@ export function SceneSeal({ live, wallet }: SceneProps) {
           </ol>
           {leaves.length > 0 ? (
             <>
-              <h3>{t("stage.s5.tree")}</h3>
+              <h2>{t("stage.s5.tree")}</h2>
               <Tree leaves={leaves} labels={{ root: t("stage.s5.tree.root"), records: (n) => t("stage.s5.tree.records", { n }), more: t("stage.s5.tree.more", { n: leaves.length }) }} />
               <p className="muted">{t("stage.s5.tree.note")}</p>
             </>
@@ -601,7 +601,7 @@ export function SceneShare({ wallet }: SceneProps) {
         <div className="share-show">
           {qr ? <img className="share-qr" src={qr} alt={t("share.qr.alt")} /> : null}
           <div>
-            <h3>{t("stage.s6.link")}</h3>
+            <h2>{t("stage.s6.link")}</h2>
             <p className="link-anatomy mono"><span className="link-open">{base}</span><span className="link-secret">&amp;k={key}</span></p>
             <ul className="legend">
               <li><span className="swatch link-open" aria-hidden="true" />{t("stage.s6.link.open")}</li>
@@ -616,7 +616,7 @@ export function SceneShare({ wallet }: SceneProps) {
 
       {share && envelope ? (
         <>
-          <h3>{t("stage.s6.server")}</h3>
+          <h2>{t("stage.s6.server")}</h2>
           <p className="mono cipher">{bytesToHex(envelope.slice(0, 120))}…</p>
           <p className="muted">{t("stage.s6.server.note", { size: envelope.length })}</p>
         </>
@@ -686,7 +686,7 @@ export function SceneVerify({ wallet, openDoctor, doctorOpened }: SceneProps) {
             <button type="button" className={doctorOpened ? "btn" : "btn btn-primary btn-go"} onClick={openDoctor}>{t("stage.s7.open")}</button>
             <span className="muted">{t("stage.s7.open.help")}</span>
           </div>
-          <h3>{t("stage.s7.checks")}</h3>
+          <h2>{t("stage.s7.checks")}</h2>
           <ol className="checks checks-steps" aria-live="polite">
             <Check state={state(!!verified)} detail={verified ? t("stage.s7.open.detail", { size: verified.bytes }) : failed ? t("stage.s7.failed") : null}>{t("stage.s7.c.open")}</Check>
             <Check state={state(valid === total && total > 0)} detail={verified ? t("stage.s7.c.sig.detail", { valid, total }) : null}>{t("stage.s7.c.sig")}</Check>
@@ -697,7 +697,7 @@ export function SceneVerify({ wallet, openDoctor, doctorOpened }: SceneProps) {
           </ol>
           {verified ? (
             <>
-              <h3>{t("stage.s7.result", { ms: verified.ms })}</h3>
+              <h2>{t("stage.s7.result", { ms: verified.ms })}</h2>
               <ul className="verdicts">
                 {days.map((d) => (
                   <li key={d.dayId}>
@@ -760,7 +760,7 @@ export function SceneBankrupt({ live, wallet, token, presenter }: SceneProps) {
       <Lede>{t("stage.s8.lede")}</Lede>
       <div className="duo">
         <section className={gone ? "fate fate-gone" : "fate"}>
-          <h3>{t(gone ? "stage.s8.gone.done" : "stage.s8.gone")}</h3>
+          <h2>{t(gone ? "stage.s8.gone.done" : "stage.s8.gone")}</h2>
           <ul className="plain">
             <li>{t("stage.s8.gone.db", { n: stored })}</li>
             <li>{t("stage.s8.gone.teams")}</li>
@@ -768,7 +768,7 @@ export function SceneBankrupt({ live, wallet, token, presenter }: SceneProps) {
           </ul>
         </section>
         <section className="fate fate-stays">
-          <h3>{t("stage.s8.stays")}</h3>
+          <h2>{t("stage.s8.stays")}</h2>
           <ul className="plain">
             <li>{t("stage.s8.stays.days", { n: sealed })}</li>
             <li>{t("stage.s8.stays.stamp")}</li>
@@ -792,7 +792,7 @@ export function SceneBankrupt({ live, wallet, token, presenter }: SceneProps) {
       <Problem error={act.error} />
       {gone ? <p className="scene-honest">{t("stage.s8.after")}</p> : null}
 
-      <h3>{t("stage.s2.board")}</h3>
+      <h2>{t("stage.s2.board")}</h2>
       <Framed src="/board" title={t("stage.s2.board")} base={1100} wide />
 
       <Hood label={t("stage.hood.reset")}>

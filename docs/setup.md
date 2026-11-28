@@ -70,7 +70,7 @@ cd firmware && pio test -e native                    # тулчейнът веч
     ProxyPreserveHost On
     ProxyPass        / http://127.0.0.1:8000/ retry=0
     ProxyPassReverse / http://127.0.0.1:8000/
-    ErrorDocument 503 "Pasport backend is not running."
+    ErrorDocument 503 "Vouch backend is not running."
     Header always set X-Robots-Tag "noindex, nofollow"
     ErrorLogFormat "[%t] [%l] %M"
     ErrorLog  ${APACHE_LOG_DIR}/passport_error.log
@@ -80,7 +80,7 @@ cd firmware && pio test -e native                    # тулчейнът веч
 
 Проверено след reload:
 
-- Без бекенд всеки адрес връща 503 „Pasport backend is not running.“.
+- Без бекенд всеки адрес връща 503 „Vouch backend is not running.“.
 - С тестов слушател на порт 8000 файл се чете през `https://passport.stampr.eu` (200, с `X-Robots-Tag`). След спирането веднага става отново 503. `retry=0` спира 60-секундната пауза след неуспешна връзка, така че рестарт на uvicorn се хваща веднага.
 - Към бекенда стигат `Host: passport.stampr.eu`, `X-Forwarded-Proto: https` и `X-Forwarded-For`.
 - В лога няма IP, query и User-Agent (SPEC §8.5, N-01). Caddy има собствени логове.

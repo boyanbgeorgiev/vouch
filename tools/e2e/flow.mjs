@@ -4,6 +4,9 @@
 import { createRequire } from "node:module";
 const require = createRequire(`${process.env.E2E_PW}/node_modules/`);
 const { chromium } = require("playwright-core");
+// E2E_AXE=1: axe-core (the engine inside Lighthouse) on every screen; e2e.sh installs it next to playwright-core.
+// The pages' CSP forbids the injected script, so only then the contexts bypass it.
+const AXE = process.env.E2E_AXE === "1" ? require("axe-core").source : null;
 
 const { BASE, ST, BG, ADMIN, SHOTS, HOLDER_CARD, HOLDER_NAME } = process.env;
 const results = [];
@@ -12,9 +15,18 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  " + detail : ""}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
+async function shot(page, file, fullPage = false) {
+  await page.screenshot({ path: `${SHOTS}/${file}`, fullPage });
+  if (!AXE) return;
+  await page.addScriptTag({ content: AXE });
+  const found = await page.evaluate(async (tags) => (await window.axe.run(document, { runOnly: { type: "tag", values: tags } }))
+    .violations.map((v) => `${v.id}(${v.impact}): ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), AXE_TAGS);
+  check(`axe: ${file.replace(/\.png$/, "")}`, found.length === 0, found.join("; ").slice(0, 500));
+}
 
 const browser = await chromium.launch();
-const phone = await browser.newContext({ locale: "bg-BG", viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
+const phone = await browser.newContext({ bypassCSP: !!AXE, locale: "bg-BG", viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
 const errors = [];
 const watch = (page, name) => {
   page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
@@ -23,7 +35,20 @@ const watch = (page, name) => {
 
 try {
   // ---- board with live data
-  const boardCtx = await browser.newContext({ locale: "bg-BG", viewport: { width: 1280, height: 720 } });
+  const boardCtx = await browser.newContext({ bypassCSP: !!AXE, locale: "bg-BG", viewport: { width: 1280, height: 720 } });
+  if (AXE) {
+    // the two entry pages that the flow below does not visit
+    const stage = await boardCtx.newPage();
+    await stage.goto(`${BASE}/stage`);
+    await sleep(1500);
+    await shot(stage, "0a-stage.png");
+    await stage.close();
+    const home = await phone.newPage();
+    await home.goto(`${BASE}/`);
+    await sleep(1000);
+    await shot(home, "0b-home.png", true);
+    await home.close();
+  }
   const board = await boardCtx.newPage();
   watch(board, "board");
   await board.goto(`${BASE}/board`);
@@ -33,14 +58,14 @@ try {
   const teams = await board.$$eval(".team", (els) => els.map((e) => e.textContent));
   check("board shows WBGT and the three demo teams", /\d\d,\d/.test(wbgtText) && teams.length === 3, `${wbgtText} | ${teams.length} teams`);
   check("board: every team has an icon and a word", teams.every((t) => /[✓!✕■—]/.test(t)), teams.map((t) => t.slice(0, 60)).join(" || "));
-  await board.screenshot({ path: `${SHOTS}/1-board.png` });
+  await shot(board, "1-board.png");
 
   // ---- wallet: onboarding, pairing
   const w = await phone.newPage();
   watch(w, "wallet");
   await w.goto(`${BASE}/wallet`);
   await w.waitForSelector("text=Сдвои значка");
-  await w.screenshot({ path: `${SHOTS}/2-onboarding.png` });
+  await shot(w, "2-onboarding.png");
   await w.click("text=Сдвои значка");
   await w.fill('input[placeholder="ab7576fc3cbd3688"]', BG);
   await w.fill('input[placeholder="XXXX-XXXX-XXXX"]', "abcd-efgh-jkmn");
@@ -64,7 +89,7 @@ try {
   check("dose grows while the shift runs (AC-02)", parseInt(dose2) > parseInt(dose1), `${dose1} -> ${dose2}`);
   const heat = await w.textContent(".heat-row");
   check("heat card shows WBGT and a status with an icon", /\d\d,\d °C/.test(heat) && /[✓!✕■]/.test(heat), heat);
-  await w.screenshot({ path: `${SHOTS}/3-today.png`, fullPage: true });
+  await shot(w, "3-today.png", true);
 
   // ---- end shift, wait for the seal (t_end is the minute boundary; closing waits 2 intervals after it)
   const wait = 61000 - (Date.now() - started);
@@ -87,7 +112,7 @@ try {
   const own = await w.textContent(".day-details .day");
   check("wallet's own check of the day is green", /ПОТВЪРДЕН/.test(own) && !/С БЕЛЕЖКИ|НЕВАЛИДЕН/.test(own), own.slice(0, 90));
   check("wallet's own check names the holder", /Носител: ДЕМО РАБОТНИК, удостоверен от SYNDDEMO/.test(own), own.slice(0, 200));
-  await w.screenshot({ path: `${SHOTS}/4-passport.png`, fullPage: true });
+  await shot(w, "4-passport.png", true);
 
   // ---- share
   await w.click("nav.tabs >> text=Сподели");
@@ -95,7 +120,7 @@ try {
   await w.selectOption("select >> nth=1", "1");
   await w.click("text=Направи QR за лекаря");
   await w.waitForSelector(".qr-full img", { timeout: 20000 });
-  await w.screenshot({ path: `${SHOTS}/5-qr.png` });
+  await shot(w, "5-qr.png");
   const url = await w.evaluate(
     () => new Promise((res) => {
       const r = indexedDB.open("pasport");
@@ -110,7 +135,7 @@ try {
   await w.click("text=Затвори");
 
   // ---- the doctor's phone: another browser context, nothing shared with the wallet
-  const doctorCtx = await browser.newContext({ locale: "bg-BG", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const doctorCtx = await browser.newContext({ bypassCSP: !!AXE, locale: "bg-BG", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const d = await doctorCtx.newPage();
   watch(d, "verify");
   const t0 = Date.now();
@@ -122,14 +147,14 @@ try {
   check("before the names are typed the day is yellow with W-16 (SPEC v1.1)", /С БЕЛЕЖКИ/.test(before) && /W-16/.test(before), before.slice(0, 160));
   const shared = await d.evaluate(() => document.body.textContent);
   check("the doctor sees no name before it is typed", !/ДЕМО РАБОТНИК|Демо Работник/.test(shared));
-  await d.screenshot({ path: `${SHOTS}/6a-verify-holder.png`, fullPage: true });
+  await shot(d, "6a-verify-holder.png", true);
 
   // a colleague's name does not fit
   await d.fill(".holder-check input", "Петър Иванов");
   await d.click(".holder-check button");
   await d.waitForSelector("text=/Имената не съвпадат/", { timeout: 5000 });
   check("another person's name does not fit: still yellow", /С БЕЛЕЖКИ/.test(await d.textContent(".day")));
-  await d.screenshot({ path: `${SHOTS}/6b-verify-wrong-name.png`, fullPage: true });
+  await shot(d, "6b-verify-wrong-name.png", true);
 
   // the names from the identity card, typed in any case and spacing
   await d.fill(".holder-check input", ` ${HOLDER_NAME.toLowerCase()}  `);
@@ -143,7 +168,7 @@ try {
   check("DEMO banner, I-01 and the root fingerprint are visible", /ДЕМО: 1 минута = 1 час/.test(pageText) && /Мястото е декларирано/.test(pageText) && /[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}/.test(pageText));
   check("the key is removed from the address bar", !d.url().includes("#"), d.url());
   check("no W-10: the token was verified in the browser (F-28)", !/W-10/.test(pageText));
-  await d.screenshot({ path: `${SHOTS}/6-verify-green.png`, fullPage: true });
+  await shot(d, "6-verify-green.png", true);
 
   // ---- tamper (F-29)
   await d.click("text=Демо: подправи запис");
@@ -151,7 +176,7 @@ try {
   await d.waitForSelector(".day-red", { timeout: 20000 });
   const red = await d.textContent(".day-red");
   check("tampering turns the day red with E-05 and E-06 (AC-05)", /НЕВАЛИДЕН/.test(red) && /E-05/.test(red) && /E-06/.test(red) && /Записът е променен след измерването/.test(red));
-  await d.screenshot({ path: `${SHOTS}/7-verify-red.png`, fullPage: true });
+  await shot(d, "7-verify-red.png", true);
   await d.click("text=Върни истинския запис");
   await d.waitForSelector(".day-green", { timeout: 20000 });
   check("restoring the real record is green again", true);
@@ -165,14 +190,14 @@ try {
   await s.waitForSelector("table tbody tr");
   const stationRow = await s.textContent("table tbody tr");
   check("site view lists the station with its record count", stationRow.includes(ST) && /\d+/.test(stationRow), stationRow.slice(0, 90));
-  await s.screenshot({ path: `${SHOTS}/8-site.png`, fullPage: true });
+  await shot(s, "8-site.png", true);
   await s.fill(".card-danger input", "FALIT");
   await s.click(".card-danger button");
   await s.waitForSelector("text=Базата на фирмата е изтрита");
   await board.waitForSelector("text=обектът няма станции", { timeout: 15000 });
   const grey = await board.textContent(".board-nodata");
   check("after bankruptcy the board is grey: no stations (AC-03)", /НЯМА ДАННИ — обектът няма станции/.test(grey), grey);
-  await board.screenshot({ path: `${SHOTS}/9-board-grey.png` });
+  await shot(board, "9-board-grey.png");
 
   // the wallet and the doctor's page still work
   await w.click("nav.tabs >> text=История");
@@ -189,7 +214,7 @@ try {
   await w.waitForSelector("nav.tabs", { timeout: 15000 });
   await w.click("nav.tabs >> text=История");
   check("offline: the wallet opens and shows the saved day (F-24)", /Печат ✓/.test(await w.textContent(".dayrow")));
-  await w.screenshot({ path: `${SHOTS}/10-offline.png`, fullPage: true });
+  await shot(w, "10-offline.png", true);
 } catch (e) {
   check("flow completed", false, String(e).slice(0, 400));
   for (const p of browser.contexts().flatMap((c) => c.pages())) await p.screenshot({ path: `${SHOTS}/fail-${Math.random().toString(36).slice(2, 6)}.png`, fullPage: true }).catch(() => {});

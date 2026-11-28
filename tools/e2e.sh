@@ -6,6 +6,7 @@
 # network for FreeTSA. About 3 minutes: the shift has to cross a whole minute (K-03).
 #
 #   tools/e2e.sh                 PASS/FAIL per check; exit 0 only if every check passes and the server logged no traceback
+#   E2E_AXE=1 tools/e2e.sh       also axe-core (WCAG 2.1 A and AA, best practice) on every screen, one check each
 #
 # E2E_PORT (8019), E2E_OUT (screenshots, logs, data; default $TMPDIR/pasport-e2e), E2E_PW (playwright-core, test
 # tooling only and not a dependency of web/; installed there on the first run, default ~/.cache/pasport-e2e).
@@ -31,6 +32,9 @@ if [ ! -d "$E2E_PW/node_modules/playwright-core" ]; then
   npm install --prefix "$E2E_PW" --no-save --no-audit --no-fund playwright-core@1.60.0 >/dev/null || exit 2
 fi
 "$E2E_PW/node_modules/.bin/playwright-core" install chromium-headless-shell >/dev/null || exit 2
+if [ "${E2E_AXE:-}" = 1 ] && [ ! -d "$E2E_PW/node_modules/axe-core" ]; then
+  npm install --prefix "$E2E_PW" --no-save --no-audit --no-fund playwright-core@1.60.0 axe-core@4.10.2 >/dev/null || exit 2
+fi
 
 # 2. the web app, trusting the KAT root instead of the real one
 # the config lives outside web/ and is loaded as CommonJS, so NODE_PATH lets it find vite and the plugins

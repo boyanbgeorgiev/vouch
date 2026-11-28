@@ -196,8 +196,8 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 .stage { font-size: clamp(14px, 0.95vw, 21px); height: 100vh; display: grid; grid-template-columns: 19em minmax(0, 1fr) 23em; grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "top top top" "script scene screens" "chain chain chain"; background: var(--paper); color: var(--ink); }
 .stage h1 { font-size: 2.3em; font-weight: 740; line-height: 1.08; letter-spacing: -0.018em; word-spacing: 0.04em; margin: 0 0 0.45em; }
-.stage h2 { font-family: var(--font-body); font-size: 0.74em; font-weight: 650; text-transform: uppercase; letter-spacing: var(--track-label); color: var(--ink-soft); margin: 0 0 0.6em; }
-.stage h3 { font-size: 1.12em; font-weight: 700; letter-spacing: -0.008em; margin: 1.6em 0 0.45em; padding-top: 0.7em; border-top: var(--line) solid var(--ink); }
+.stage .script > h2 { padding-top: 0; border-top: 0; font-family: var(--font-body); font-size: 0.74em; font-weight: 650; text-transform: uppercase; letter-spacing: var(--track-label); color: var(--ink-soft); margin: 0 0 0.6em; }
+.stage h2 { font-size: 1.12em; font-weight: 700; letter-spacing: -0.008em; margin: 1.6em 0 0.45em; padding-top: 0.7em; border-top: var(--line) solid var(--ink); }
 .stage p { margin: 0.4em 0; }
 .stage .btn { font-size: 1em; padding: 0.5em 1em; min-height: 2.75em; }
 .stage .btn-go { font-size: 1.15em; padding: 0.6em 1.3em; }
@@ -249,7 +249,7 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.2em; }
 .duo > section + section { border-left: var(--line) solid var(--rule); padding-left: 2.2em; }
-.stage .duo h3 { margin-top: 0; font-size: 1.3em; padding-top: 0; border-top: 0; }
+.stage .duo h2 { margin-top: 0; font-size: 1.3em; padding-top: 0; border-top: 0; }
 .sfacts { display: grid; grid-template-columns: max-content 1fr; gap: 0.4em 1.1em; margin: 0.7em 0; align-items: baseline; }
 .sfacts > div { display: contents; }
 .sfacts dt { color: var(--ink-soft); font-size: 0.74em; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
@@ -327,7 +327,7 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 
 .share-show { display: grid; grid-template-columns: 15em 1fr; gap: 1.8em; align-items: start; }
 .share-qr { width: 100%; image-rendering: pixelated; border: var(--line) solid var(--ink); border-radius: 2px; background: #fff; }
-.stage .share-show h3 { margin-top: 0; padding-top: 0; border-top: 0; }
+.stage .share-show h2 { margin-top: 0; padding-top: 0; border-top: 0; }
 .link-anatomy { overflow-wrap: anywhere; line-height: 1.9; font-size: 0.92em; }
 .link-open { background: #dfe6f3; padding: 0.2em 0.15em; }
 .link-secret { background: #f3e7b8; padding: 0.2em 0.15em; font-weight: 700; }
@@ -340,7 +340,7 @@ details summary { cursor: pointer; min-height: var(--target); display: flex; ali
 .verdicts li { display: flex; align-items: center; gap: 1em; padding: 0.4em 0; border-top: var(--line) solid var(--rule); }
 .verdicts li > span:first-child { min-width: 9em; font-weight: 600; }
 
-.stage .fate h3 { font-size: 1.25em; }
+.stage .fate h2 { font-size: 1.25em; }
 .fate-gone li { text-decoration: line-through; color: var(--ink-soft); }
 .fate-stays li { font-weight: 600; }
 
