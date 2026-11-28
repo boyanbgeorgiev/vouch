@@ -13,6 +13,7 @@ const Board = lazy(() => import("./apps/board/Board"));
 const Verify = lazy(() => import("./apps/verify/Verify"));
 const Site = lazy(() => import("./apps/siteview/Site"));
 const Stage = lazy(() => import("./apps/stage/Stage"));
+const Pitch = lazy(() => import("./apps/pitch/Pitch"));
 
 /** Wide screens get the stage: the whole chain, guided. Phones get a short explanation and the way in. */
 function Front() {
@@ -70,6 +71,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/v" element={<Verify />} />
             <Route path="/site" element={<Site />} />
             <Route path="/stage" element={<Stage />} />
+            <Route path="/pitch" element={<Pitch />} />
             <Route path="*" element={<Front />} />
           </Routes>
         </Suspense>

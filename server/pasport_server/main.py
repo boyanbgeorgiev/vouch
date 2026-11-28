@@ -24,7 +24,7 @@ from .relay import router as relay_router
 from .site import router as site_router
 
 VERSION = "0.1.0"
-SPA_ROUTES = {"", "wallet", "board", "v", "site", "stage"}
+SPA_ROUTES = {"", "wallet", "board", "v", "site", "stage", "pitch"}
 
 SECURITY_HEADERS = [
     (b"content-security-policy",
