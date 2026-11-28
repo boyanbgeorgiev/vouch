@@ -9,7 +9,7 @@
 #endif
 
 #if PSP_DEVICE_TYPE == 1
-#define FW_VERSION "0.3.1"
+#define FW_VERSION "0.3.4"
 #else
 #define FW_VERSION "0.3.2"
 #endif
