@@ -453,6 +453,8 @@ export interface TodayModel {
   soundless: boolean;
   /** the badge's certificate says UNCALIBRATED (W-13) */
   uncalibrated: boolean;
+  /** an UNCALIBRATED badge (firmware ≥ 0.3.5) signs A-weighted dBFS: its newest fresh level, never a dose */
+  levelDbfs: number | null;
 }
 
 const previousHeat = new Map<string, HeatState>();
@@ -466,7 +468,7 @@ export async function todayModel(deps: Deps, demoOffsetC = 0): Promise<TodayMode
     paired: !!pairing, badgeId: pairing?.device_id ?? null, demo: false,
     shift: shift ? { stationId: shift.station_id, siteCode: shift.site_code, tStart: shift.t_start, decl: shift.decl } : null,
     dosePercent: null, lex8h: null, band: null, laeqNow: null, laeqBand: null, heat: null, lastBadgeTime: null, lastStationTime: null,
-    soundless: false, uncalibrated: false,
+    soundless: false, uncalibrated: false, levelDbfs: null,
   };
   if (pairing) {
     const cert = await deps.store.getCert(pairing.device_id);
@@ -481,12 +483,16 @@ export async function todayModel(deps: Deps, demoOffsetC = 0): Promise<TodayMode
       const v = parsePacket(last.raw).values;
       const fresh = now - last.time <= 3 * cert.interval_s;
       if (fresh && v[2] > 0 && !Number.isNaN(v[0])) {
-        m.laeqNow = v[0];
-        m.laeqBand = noiseBand(v[0]);
+        // A-06: without a calibration the level is relative (dBFS); it is shown as such and makes no dose
+        if (m.uncalibrated) m.levelDbfs = v[0];
+        else {
+          m.laeqNow = v[0];
+          m.laeqBand = noiseBand(v[0]);
+        }
       }
       // records arrive, signed, but without a level: say why there is no dose instead of a bare "no data"
       m.soundless = fresh && !(v[2] > 0 && !Number.isNaN(v[0]));
-      if (shift) {
+      if (shift && !m.uncalibrated) {
         const e = exposure(rows.filter((r) => r.time >= shift.t_start).map((r) => {
           const x = parsePacket(r.raw).values;
           return { laeq: x[0], validS: x[2], timeScale: cert.time_scale };

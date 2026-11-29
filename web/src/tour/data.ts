@@ -143,6 +143,7 @@ export function tourToday(state: TourState, now: number): TodayModel {
     lastStationTime: now - 9,
     soundless: false,
     uncalibrated: false,
+    levelDbfs: null,
   };
 }
 

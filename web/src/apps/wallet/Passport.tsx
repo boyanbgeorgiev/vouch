@@ -162,10 +162,16 @@ function DayDetails({ day }: { day: DayRow }) {
       const rows = await deps.store.packetsByHash(day.leaves);
       const out: Series = { laeq: [], wbgt: [] };
       const outdoor = new Map<string, boolean>();
+      const uncalibrated = new Map<string, boolean>();
       for (const r of rows) {
         const v = parsePacket(r.raw).values;
         if (r.type === TYPE_BADGE) {
-          if (!Number.isNaN(v[0])) out.laeq.push([r.time, v[0]]);
+          if (!uncalibrated.has(r.device_id)) {
+            const c = await deps.store.getCert(r.device_id);
+            uncalibrated.set(r.device_id, c ? parseCert(c.raw).uncalibrated : false);
+          }
+          // the chart is in dB(A): the relative dBFS of an UNCALIBRATED badge does not belong on it (A-06)
+          if (!Number.isNaN(v[0]) && !uncalibrated.get(r.device_id)) out.laeq.push([r.time, v[0]]);
         } else {
           if (!outdoor.has(r.device_id)) {
             const c = await deps.store.getCert(r.device_id);

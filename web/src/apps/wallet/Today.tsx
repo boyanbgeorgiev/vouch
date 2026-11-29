@@ -56,6 +56,13 @@ export function Today() {
               {sound.clipped ? <p>{t("today.sound.clip")}</p> : null}
               <p className="muted">{t(sound.profile === 1 && !sound.clipped ? "today.sound.note" : "today.sound.digital")}</p>
             </>
+          ) : today.levelDbfs !== null ? (
+            // no live preview: the newest signed record's level, the same comparison with a phone
+            <>
+              <p className="dust-now"><strong>{phoneEstimate(today.levelDbfs, t)}</strong></p>
+              <p className="muted">{t("today.sound.raw", { value: num(today.levelDbfs, 1) })} · {t("today.sound.signed")}</p>
+              <p className="muted">{t("today.sound.note")}</p>
+            </>
           ) : <p>{t("today.sound.wait")}</p>}
         </Card>
       ) : null}
@@ -64,12 +71,12 @@ export function Today() {
           <div aria-live="polite">
             <div className="dose-value"><span aria-hidden="true">{doseShown === null ? "—" : `${num(doseShown, 0)} %`}</span><span className="sr-only">{dose === null ? "—" : `${num(dose, 0)} %`}</span></div>
             <Gauge value={dose} tone={today.band ? BAND_TONE[today.band]! : "grey"} label={t("today.dose.bar", { pct: dose === null ? 0 : Math.round(dose) })} mark="100 %" />
-            {today.band ? <StatusField tone={BAND_TONE[today.band]!} title={t(`noise.band.${today.band}`)} /> : today.soundless ? (
+            {today.band ? <StatusField tone={BAND_TONE[today.band]!} title={t(`noise.band.${today.band}`)} /> : today.soundless || today.levelDbfs !== null ? (
               <StatusField tone="grey" title={t(today.uncalibrated ? "today.sound.nodose" : "today.nosound")}><p>{t(today.uncalibrated ? "today.nosound.uncal" : "today.nosound.mic")}</p></StatusField>
             ) : <StatusField tone="grey" title={t("today.nodata")} />}
             <dl className="facts">
               <div><dt>LEX,8h</dt><dd>{today.lex8h === null ? "—" : `${num(today.lex8h)} dB(A)`}</dd></div>
-              <div><dt>{t("today.laeq")}</dt><dd>{today.laeqNow === null ? "—" : <Status tone={BAND_TONE[today.laeqBand ?? "green"]!}>{`${num(today.laeqNow)} dB(A)`}</Status>}</dd></div>
+              <div><dt>{t("today.laeq")}</dt><dd>{today.levelDbfs !== null ? `${num(today.levelDbfs, 1)} dBFS` : today.laeqNow === null ? "—" : <Status tone={BAND_TONE[today.laeqBand ?? "green"]!}>{`${num(today.laeqNow)} dB(A)`}</Status>}</dd></div>
             </dl>
             <Term label={t("today.dose.what")} help={t("today.dose.help")} />
           </div>

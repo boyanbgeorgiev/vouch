@@ -267,6 +267,31 @@ describe("a shift from start to a sealed day (F-17…F-21)", () => {
     expect((await todayModel(deps)).soundless).toBe(false);
   });
 
+  it("A-06: an UNCALIBRATED badge's signed dBFS is a level on Today, never a dose, a LAFmax or a dB(A) point", async () => {
+    const { deps, state, at } = setup();
+    const seed = h(V.seeds.badge.seed);
+    const cert = signCert(certBody({ deviceType: 2, flags: 5, devicePub: publicKey(seed), siteCode: "",
+      issuedAt: T0 - 60, intervalS: 10, timeScale: 60, calOffsetCdb: 12000, rootPub: ROOT }), h(V.seeds.root.seed));
+    state.certs.set(BADGE, bytesToHex(cert));
+    await pairBadge(deps, BADGE, CLAIM);
+    await startShift(deps, STATION, DECL);
+    // firmware ≥ 0.3.5 under UNCALIBRATED: A-weighted dBFS with the real valid_s
+    const relative = signPacket(packetBody({ type: 2, deviceId: publicKey(seed).slice(0, 8), counter: 7, time: T0 + 10, values: [-35.9, -28.5, 10, 0] }), seed);
+    state.inbox.push({ seq: 1, data: bytesToHex(relative), sealed: false });
+    at(T0 + 15);
+    await syncOnce(deps);
+    const today = await todayModel(deps);
+    expect(today.uncalibrated).toBe(true);
+    expect(today.levelDbfs).toBeCloseTo(-35.9, 4);
+    expect([today.dosePercent, today.lex8h, today.band, today.laeqNow, today.soundless]).toEqual([null, null, null, null, false]);
+    at(T0 + 61);
+    await endShift(deps, "test");
+    at(T0 + 90);
+    await syncOnce(deps);
+    const [day] = await deps.store.days();
+    expect(day!.summary).toMatchObject({ dosePercent: null, lex8h: null, maxLafmax: null, minutesAtOrAbove85: 0 });
+  });
+
   it("T-18: without fresh data the heat status is GREY and the dose has no value", async () => {
     const { deps, at } = setup();
     await pairBadge(deps, BADGE, CLAIM);

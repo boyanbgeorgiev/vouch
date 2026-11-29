@@ -325,6 +325,7 @@
   "today.nosound": "THE BADGE SENDS, BUT NO SOUND",
   "today.sound.live": "Live sound",
   "today.sound.raw": "Badge microphone · {value} dBFS",
+  "today.sound.signed": "signed record",
   "today.sound.low": "below about 35 dB",
   "today.sound.high": "about 80 dB or higher",
   "today.sound.clip": "The microphone signal is clipping.",

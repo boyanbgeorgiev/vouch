@@ -325,6 +325,7 @@
   "today.nosound": "ЗНАЧКАТА ПРАЩА, НО БЕЗ ЗВУК",
   "today.sound.live": "Шум на живо",
   "today.sound.raw": "Микрофон на значката · {value} dBFS",
+  "today.sound.signed": "подписан запис",
   "today.sound.low": "под около 35 dB",
   "today.sound.high": "около 80 dB или повече",
   "today.sound.clip": "Сигналът достига границата на микрофона.",

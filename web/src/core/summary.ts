@@ -33,8 +33,10 @@ export function summarizeDay(facts: DayFacts): DaySummary {
   const badge = rows.filter((r) => r.p.type === TYPE_BADGE);
   const station = rows.filter((r) => r.p.type === TYPE_STATION).sort((a, b) => a.p.time - b.p.time);
 
-  const noise = exposure(badge.map(({ p, cert }) => ({ laeq: p.values[0], validS: p.values[2], timeScale: cert.timeScale })));
-  const lafmax = badge.filter(({ p }) => p.values[2] > 0 && !Number.isNaN(p.values[1])).map(({ p }) => p.values[1]);
+  // A-06: an UNCALIBRATED badge (firmware ≥ 0.3.5) signs relative levels in dBFS: they never make a dose or a LAFmax
+  const calibrated = badge.filter(({ cert }) => !cert.uncalibrated);
+  const noise = exposure(calibrated.map(({ p, cert }) => ({ laeq: p.values[0], validS: p.values[2], timeScale: cert.timeScale })));
+  const lafmax = calibrated.filter(({ p }) => p.values[2] > 0 && !Number.isNaN(p.values[1])).map(({ p }) => p.values[1]);
 
   const series = station.map(({ p, cert }) => ({ p, cert, w: wbgt(p.values[0], p.values[1], p.values[2], cert.outdoor) }));
   const valid = series.map((s) => s.w).filter((w) => !Number.isNaN(w));
