@@ -160,9 +160,16 @@
 .pt-demo[hidden] { display: flex; visibility: hidden; pointer-events: none; }
 .pt-demo-bar { display: flex; align-items: center; gap: 1em; padding: 0.35em 1em; background: var(--ink); color: var(--paper); }
 .pt-demo-bar .mono { color: var(--ink-faint); }
-.pt-demo-bar button { margin-left: auto; font: inherit; font-weight: 600; background: transparent; color: var(--paper); border: 1.5px solid var(--paper); border-radius: var(--r-control); padding: 0.2em 0.8em; cursor: pointer; }
+.pt-demo-bar button { font: inherit; font-weight: 600; background: transparent; color: var(--paper); border: 1.5px solid var(--paper); border-radius: var(--r-control); padding: 0.2em 0.8em; cursor: pointer; }
 .pt-demo-bar button:hover { background: var(--paper); color: var(--ink); }
 .pt-demo-bar button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+.pt-demo-back { margin-left: auto; }
+/* the platform's pages, one bar for all of them: the open one is filled */
+.pt-demo-nav { display: flex; margin-left: 0.6em; }
+.pt-demo-bar .pt-demo-tab { border-radius: 0; margin-left: -1.5px; border-color: color-mix(in srgb, var(--paper) 55%, transparent); }
+.pt-demo-bar .pt-demo-tab:first-child { margin-left: 0; border-radius: var(--r-control) 0 0 var(--r-control); }
+.pt-demo-bar .pt-demo-tab:last-child { border-radius: 0 var(--r-control) var(--r-control) 0; }
+.pt-demo-bar .pt-demo-tab[aria-current="page"] { position: relative; background: var(--paper); color: var(--ink); border-color: var(--paper); }
 .pt-demo iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: block; }
 
 .pt-grid { color: var(--ink); position: absolute; inset: 0; background: var(--paper); padding: 4vh 5vw; overflow: auto; font-size: clamp(14px, 1.9vh, 22px); }

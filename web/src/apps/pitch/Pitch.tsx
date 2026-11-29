@@ -21,6 +21,10 @@ function fromHash(): number {
   return Number.isFinite(n) && n >= 1 && n <= SLIDES.length ? n - 1 : 0;
 }
 
+/** The pages of the live platform the D layer can show, by path. */
+const DEMO_PAGES: [string, string][] = [["/stage", "Сцена"], ["/wallet", "Портфейл"], ["/board", "Табло"], ["/site", "Обект"]];
+const pageOf = (path: string) => DEMO_PAGES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[0] ?? null;
+
 export default function Pitch() {
   const [index, setIndex] = useState(fromHash);
   const [demo, setDemo] = useState(false);
@@ -31,7 +35,24 @@ export default function Pitch() {
   const [started, setStarted] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const frame = useRef<HTMLIFrameElement>(null);
+  const [demoPath, setDemoPath] = useState("/stage");
   const slide = SLIDES[index]!;
+
+  // One bar for the whole platform: the frame's own router moves to the page, so the wallet keeps its state
+  const openPage = useCallback((path: string) => {
+    const win = frame.current?.contentWindow;
+    try {
+      if (!win) throw new Error("no frame yet");
+      if (win.location.pathname !== path) {
+        win.history.pushState(null, "", path);
+        win.dispatchEvent(new PopStateEvent("popstate"));
+      }
+    } catch {
+      if (frame.current) frame.current.src = path;
+    }
+    setDemoPath(path);
+    frame.current?.focus();
+  }, []);
 
   const go = useCallback((to: number) => {
     const next = Math.max(0, Math.min(SLIDES.length - 1, to));
@@ -127,8 +148,21 @@ export default function Pitch() {
         /* a frame from somewhere else: not ours to listen to */
       }
     };
+    // a link inside the platform moves the frame too: the bar follows it
+    const follow = () => {
+      try {
+        const page = pageOf(frame.current?.contentWindow?.location.pathname ?? "");
+        if (page) setDemoPath(page);
+      } catch {
+        /* not readable: keep the last page */
+      }
+    };
     hook(frame.current?.contentWindow);
-    const id = setInterval(() => hook(frame.current?.contentWindow), 1000);
+    follow();
+    const id = setInterval(() => {
+      hook(frame.current?.contentWindow);
+      follow();
+    }, 1000);
     return () => {
       clearInterval(id);
       for (const doc of docs) doc.removeEventListener("keydown", onKey);
@@ -176,8 +210,13 @@ export default function Pitch() {
           <div className="pt-demo-bar">
             <span className="live" aria-hidden="true" />
             <strong>НА ЖИВО</strong>
-            <span className="mono">{location.host}/stage</span>
-            <button type="button" onClick={() => setDemo(false)}>Обратно към слайдовете · D</button>
+            <nav className="pt-demo-nav" aria-label="Страници на платформата">
+              {DEMO_PAGES.map(([path, name]) => (
+                <button key={path} type="button" className="pt-demo-tab" aria-current={demoPath === path ? "page" : undefined} onClick={() => openPage(path)}>{name}</button>
+              ))}
+            </nav>
+            <span className="mono">{location.host}{demoPath}</span>
+            <button type="button" className="pt-demo-back" onClick={() => setDemo(false)}>Обратно към слайдовете · D</button>
           </div>
           <iframe ref={frame} src="/stage" title="Vouch: живата платформа" tabIndex={demo ? 0 : -1} />
         </section>
