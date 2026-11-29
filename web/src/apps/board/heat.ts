@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The presenter's heat on the live board: Z adds 6 °C to the shown WBGT, step by step, X takes it back to what the
-// station measures. Like demo_offset_c (Q-02) it lives only in the display, with the banner: the packets, the
-// history and the wallets keep the measured values. The teams are worked out again with the same A-04 as the server.
+// The presenter's heat on the live board: Z adds 6 °C to the shown WBGT in uneven steps, X takes it back the same
+// way to what the station measures. It lives only in this screen and has no banner, so the presenter says it aloud:
+// the packets, the history and the wallets keep the measured values. The teams are worked out again with the same
+// A-04 as the server.
 import type { SiteStatusDto, TeamStatusDto } from "../../api";
 import { teamStatus, type Clothing, type HeatState, type Workload } from "../../core/wbgt";
 
 export const STEP_C = 6;
 export const MAX_C = 18;
-/** 0.5 °C a second: one Z takes 12 s, long enough to see each team change */
-export const RATE_C_PER_S = 0.5;
-export const TICK_MS = 100;
 
-/** one tick of the ramp from `from` towards `goal` */
-export function rampStep(from: number, goal: number): number {
-  const d = (RATE_C_PER_S * TICK_MS) / 1000;
+/** the wait before the next step: 2 to 3 s, like a station that reports when it has something new */
+export function nextDelay(rand: () => number = Math.random): number {
+  return 2000 + Math.floor(rand() * 1000);
+}
+
+/** one step from `from` towards `goal`: 0.5 to 1.5 °C, never past the goal, to a tenth of a degree */
+export function nextStep(from: number, goal: number, rand: () => number = Math.random): number {
+  const d = Math.round((0.5 + rand()) * 10) / 10;
   const next = goal > from ? Math.min(goal, from + d) : Math.max(goal, from - d);
-  return Math.round(next * 100) / 100;
+  return Math.round(next * 10) / 10;
 }
 
 /** the teams as the server would give them with `extra` °C more; `previous` keeps each team's last state for the

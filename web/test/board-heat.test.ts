@@ -2,7 +2,7 @@
 // The presenter's heat on the board (Z / X): a display-only add-on, ramped, with the teams worked out by A-04.
 import { describe, expect, it } from "vitest";
 import type { SiteStatusDto, TeamStatusDto } from "../src/api";
-import { rampStep, withExtraHeat } from "../src/apps/board/heat";
+import { nextDelay, nextStep, withExtraHeat } from "../src/apps/board/heat";
 import type { HeatState } from "../src/core/wbgt";
 
 const NOW = 1795940520;
@@ -16,15 +16,26 @@ const status = (o: Partial<SiteStatusDto> = {}): SiteStatusDto => ({
   teams: [team("a", "light", true), team("b", "heavy", true), team("c", "heavy", false)], ...o,
 });
 
-describe("board heat ramp", () => {
-  it("moves 0.05 °C a tick towards the goal and stops on it", () => {
-    expect(rampStep(0, 6)).toBe(0.05);
-    expect(rampStep(5.98, 6)).toBe(6);
-    expect(rampStep(6, 0)).toBe(5.95);
-    expect(rampStep(0.02, 0)).toBe(0);
-    let x = 0;
-    for (let i = 0; i < 1000 && x !== 6; i++) x = rampStep(x, 6);
-    expect(x).toBe(6);
+describe("board heat steps", () => {
+  it("steps 0.5 to 1.5 °C towards the goal, every 2 to 3 s, and stops on it", () => {
+    expect(nextStep(0, 6, () => 0)).toBe(0.5);
+    expect(nextStep(0, 6, () => 0.999)).toBe(1.5);
+    expect(nextStep(5.8, 6, () => 0.5)).toBe(6);
+    expect(nextStep(6, 0, () => 0)).toBe(5.5);
+    expect(nextStep(0.3, 0, () => 0.5)).toBe(0);
+    expect(nextDelay(() => 0)).toBe(2000);
+    expect(nextDelay(() => 0.9999)).toBe(2999);
+    for (const goal of [6, 0]) {
+      let x = goal === 6 ? 0 : 6;
+      let steps = 0;
+      while (x !== goal && steps < 100) {
+        x = nextStep(x, goal);
+        steps++;
+      }
+      expect(x).toBe(goal);
+      expect(steps).toBeGreaterThanOrEqual(4);
+      expect(steps).toBeLessThanOrEqual(12);
+    }
   });
 
   it("24.9 °C measured + 6 °C gives the deck's 55/5, 10/50 and STOP", () => {

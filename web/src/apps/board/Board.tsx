@@ -6,7 +6,7 @@ import type { HeatState } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
 import { onTour, TOUR } from "../../tour/mode";
 import { Banner, heatTone, LangSwitch, Live, Mark, PhaseBar, RoleTabs, Status, useTween } from "../../ui/ui";
-import { MAX_C, rampStep, STEP_C, TICK_MS, withExtraHeat } from "./heat";
+import { MAX_C, nextDelay, nextStep, STEP_C, withExtraHeat } from "./heat";
 
 const WORKLOAD_ICON: Record<string, string> = { rest: "○", light: "◔", moderate: "◑", heavy: "◕", very_heavy: "●" };
 
@@ -62,7 +62,7 @@ export default function Board() {
   }, []);
   useEffect(() => {
     if (extra === goal) return;
-    const id = setTimeout(() => setExtra((x) => rampStep(x, goal)), TICK_MS);
+    const id = setTimeout(() => setExtra((x) => nextStep(x, goal)), nextDelay());
     return () => clearTimeout(id);
   }, [extra, goal]);
   const teams = useMemo(() => (status ? withExtraHeat(status, extra, now, previous.current) : []), [status, extra, now]);
@@ -85,7 +85,7 @@ export default function Board() {
         <LangSwitch />
       </header>
       {status?.demo ? <Banner tone="demo">{t("code.W-01")}</Banner> : null}
-      {status && offset !== 0 ? <Banner tone="warn">{t("board.offset", { c: num(offset) })}</Banner> : null}
+      {status && status.demo_offset_c !== 0 ? <Banner tone="warn">{t("board.offset", { c: num(status.demo_offset_c) })}</Banner> : null}
 
       {!fresh ? (
         <main className="board-nodata" aria-live="polite">
