@@ -83,6 +83,53 @@ static void test_analog_calibration_gate() {
     TEST_ASSERT_TRUE(sound_calibration_usable(true, false, 11000, 11000));
 }
 
+// Two valid seconds at -20 dBFS, a -8 dBFS fast maximum and 1% clipping over all received samples.
+static psp_noise_sums partial_interval() {
+    psp_noise_sums sums = {};
+    sums.n = 96000;
+    sums.sum_sq = sums.n * 0.005;
+    sums.lmax_db = -8.0f;
+    sums.valid_s = 2;
+    sums.received = 100000;
+    sums.saturated = 1000;
+    return sums;
+}
+
+static void test_uncalibrated_certificate_sends_relative_levels() {
+    const auto v = sound_packet_values(partial_interval(), 10, true, false, 12000);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, -20.0f, v.laeq);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, -8.0f, v.lafmax);
+    TEST_ASSERT_EQUAL_FLOAT(2.0f, v.valid_s);
+    TEST_ASSERT_FLOAT_WITHIN(0.00001f, 0.01f, v.sat_frac);
+}
+
+static void test_unusable_calibration_with_calibrated_certificate_masks_levels() {
+    const auto v = sound_packet_values(partial_interval(), 10, false, false, 12000);
+    TEST_ASSERT_TRUE(isnan(v.laeq));
+    TEST_ASSERT_TRUE(isnan(v.lafmax));
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, v.valid_s);
+    TEST_ASSERT_FLOAT_WITHIN(0.00001f, 0.01f, v.sat_frac);
+}
+
+static void test_calibrated_certificate_applies_reference_offset() {
+    const auto v = sound_packet_values(partial_interval(), 10, false, true, 9035);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 70.35f, v.laeq);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 82.35f, v.lafmax);
+    TEST_ASSERT_EQUAL_FLOAT(2.0f, v.valid_s);
+    TEST_ASSERT_FLOAT_WITHIN(0.00001f, 0.01f, v.sat_frac);
+}
+
+static void test_invalid_uncalibrated_interval_keeps_only_saturation() {
+    psp_noise_sums sums = {};
+    sums.received = 200;
+    sums.saturated = 1;
+    const auto v = sound_packet_values(sums, 10, true, false, 12000);
+    TEST_ASSERT_TRUE(isnan(v.laeq));
+    TEST_ASSERT_TRUE(isnan(v.lafmax));
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, v.valid_s);
+    TEST_ASSERT_FLOAT_WITHIN(0.00001f, 0.005f, v.sat_frac);
+}
+
 static int run_all() {
     UNITY_BEGIN();
     RUN_TEST(test_adc_conversion);
@@ -91,6 +138,10 @@ static int run_all() {
     RUN_TEST(test_bmp180_bosch_example);
     RUN_TEST(test_bmp180_invalid_data);
     RUN_TEST(test_analog_calibration_gate);
+    RUN_TEST(test_uncalibrated_certificate_sends_relative_levels);
+    RUN_TEST(test_unusable_calibration_with_calibrated_certificate_masks_levels);
+    RUN_TEST(test_calibrated_certificate_applies_reference_offset);
+    RUN_TEST(test_invalid_uncalibrated_interval_keeps_only_saturation);
     return UNITY_END();
 }
 

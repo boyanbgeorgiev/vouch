@@ -8,13 +8,13 @@
 #error "PSP_DEVICE_TYPE must be 1 (station) or 2 (badge); set by platformio.ini"
 #endif
 
-#if PSP_DEVICE_TYPE == 1
-#define FW_VERSION "0.3.4"
-#else
-#define FW_VERSION "0.3.4-sound"
 #ifndef PSP_SOUND_PHONE_PROFILE
 #define PSP_SOUND_PHONE_PROFILE 0
 #endif
+#if PSP_DEVICE_TYPE == 2 && PSP_SOUND_PHONE_PROFILE
+#define FW_VERSION "0.3.5-sound"
+#else
+#define FW_VERSION "0.3.5"
 #endif
 
 // Server. SETURL overrides it in NVS (`url`). The MQTT URI is derived from it: https://h → wss://h/mqtt.

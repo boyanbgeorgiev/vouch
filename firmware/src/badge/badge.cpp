@@ -212,17 +212,14 @@ static void packet_task(void *) {
         if (!g_id.has_cert || !interval || g_state != ST_RUN ||
             interval != g_id.cf.interval_s || c.gen != time_generation()) continue;
         const int16_t certified_cal = g_id.cf.cal_offset_cdb;
+        const bool uncalibrated = (g_id.cf.flags & PSP_FLAG_UNCALIBRATED) != 0;
         const bool calibrated = sound_calibration_usable(
             store_get_str("dfr0034_cal", "") == String(certified_cal),
-            (g_id.cf.flags & PSP_FLAG_UNCALIBRATED) != 0, g_id.cal, certified_cal);
-        psp_noise_values v = psp_noise_values_of(&c.sums, certified_cal / 100.0f, interval);
-        if (!calibrated) {
-            // The INMP441's nominal offset has no meaning for an analog amplifier and ADC.
-            v.laeq = v.lafmax = NAN;
-            v.valid_s = 0;
-            if (!warned_cal) LOGW("audio", "DFR0034 needs reference calibration; SPL unavailable");
-        }
-        warned_cal = !calibrated;
+            uncalibrated, g_id.cal, certified_cal);
+        const psp_noise_values v = sound_packet_values(c.sums, interval, uncalibrated, calibrated, certified_cal);
+        const bool missing_cal = !uncalibrated && !calibrated;
+        if (missing_cal && !warned_cal) LOGW("audio", "DFR0034 needs reference calibration; SPL unavailable");
+        warned_cal = missing_cal;
         psp_packet_fields f = {};
         f.time = c.k * interval;
         f.values[0] = v.laeq;

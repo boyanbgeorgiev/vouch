@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <math.h>
 #include <stdint.h>
+
+#include "psp_noise.h"
 
 // ESP32-S3 ADC1, 12 bits. Scale to the signed 24-bit domain of the existing A-weighting filter.
 // Its DC-blocking stage removes the residual offset of the external bias network.
@@ -40,4 +43,16 @@ struct AdcWindow {
 
 inline bool sound_calibration_usable(bool explicit_analog_cal, bool uncalibrated, int16_t stored, int16_t certified) {
     return explicit_analog_cal && !uncalibrated && stored == certified;
+}
+
+// The certificate selects the units carried in a signed type-2 interval.
+inline psp_noise_values sound_packet_values(const psp_noise_sums &sums, uint16_t interval_s,
+                                            bool uncalibrated, bool calibration_usable, int16_t certified_cdb) {
+    const float offset_db = uncalibrated ? 0.0f : certified_cdb / 100.0f;
+    psp_noise_values values = psp_noise_values_of(&sums, offset_db, interval_s);
+    if (!uncalibrated && !calibration_usable) {
+        values.laeq = values.lafmax = NAN;
+        values.valid_s = 0;
+    }
+    return values;
 }
