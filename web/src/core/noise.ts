@@ -45,6 +45,17 @@ export function exposure(intervals: Iterable<NoiseInterval>): Exposure {
   };
 }
 
+/**
+ * A-06 without a reference calibration: an UNCALIBRATED badge signs A-weighted dBFS, and this turns it into an
+ * approximate dB(A) by the demo badge's comparison with a phone, (−42 dBFS, ~35 dB), (−18, ~60), (−7, ~80),
+ * straight on beyond them, up to full scale. Every number made from it is shown with "≈".
+ */
+export function estimateDbA(dbfs: number): number {
+  const x = Math.min(0, dbfs);
+  if (x <= -18) return 35 + ((x + 42) * 25) / 24;
+  return 60 + ((x + 18) * 20) / 11;
+}
+
 export type NoiseBand = "green" | "yellow" | "orange" | "red";
 
 /** Directive 2003/10/EC action values: < 80 green, 80-85 yellow, 85-87 orange, ≥ 87 red. */

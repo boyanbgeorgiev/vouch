@@ -57,8 +57,8 @@ export function DayCard({ day, demo, simulated = {}, holderName = null }: { day:
 
       {s ? (
         <dl className="facts">
-          <div><dt>{t("sum.dose")}</dt><dd>{s.dosePercent === null ? "—" : `${num(s.dosePercent, 0)} %`}</dd></div>
-          <div><dt>{t("sum.lex")}</dt><dd>{s.lex8h === null ? "—" : `${num(s.lex8h)} dB(A)`}</dd></div>
+          <div><dt>{t("sum.dose")}</dt><dd>{s.dosePercent === null ? "—" : `${s.estimated ? "≈ " : ""}${num(s.dosePercent, 0)} %`}</dd></div>
+          <div><dt>{t("sum.lex")}</dt><dd>{s.lex8h === null ? "—" : `${s.estimated ? "≈ " : ""}${num(s.lex8h)} dB(A)`}</dd></div>
           <div><dt>{t("sum.lafmax")}</dt><dd>{s.maxLafmax === null ? "—" : `≈ ${num(s.maxLafmax)} dB(A)`}</dd></div>
           <div><dt>{t("sum.loud")}</dt><dd>{`${num(s.minutesAtOrAbove85, 0)} ${unit}`}</dd></div>
           <div><dt>{t("sum.wbgt_max")}</dt><dd>{s.maxWbgt === null ? "—" : `${num(s.maxWbgt)} °C`}</dd></div>

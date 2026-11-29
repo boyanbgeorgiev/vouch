@@ -144,6 +144,7 @@ export function tourToday(state: TourState, now: number): TodayModel {
     soundless: false,
     uncalibrated: false,
     levelDbfs: null,
+    estimated: false,
   };
 }
 

@@ -4,7 +4,7 @@
 import type { DayFacts } from "./bundle";
 import { bytesToHex } from "./bytes";
 import { parseCert } from "./cert";
-import { exposure } from "./noise";
+import { estimateDbA, exposure } from "./noise";
 import { parsePacket, TYPE_BADGE, TYPE_STATION } from "./packet";
 import { coverage } from "./quality";
 import { CLOTHING_CAV, type Clothing, type HeatState, teamStatus, w5, wbgt, WORKLOAD_M, type Workload } from "./wbgt";
@@ -23,6 +23,8 @@ export interface DaySummary {
   /** percent per device_id hex */
   coverage: Record<string, number>;
   demo: boolean;
+  /** A-06: the noise numbers are estimates from an UNCALIBRATED badge's dBFS, shown with "≈" */
+  estimated?: boolean;
 }
 
 export function summarizeDay(facts: DayFacts): DaySummary {
@@ -33,10 +35,11 @@ export function summarizeDay(facts: DayFacts): DaySummary {
   const badge = rows.filter((r) => r.p.type === TYPE_BADGE);
   const station = rows.filter((r) => r.p.type === TYPE_STATION).sort((a, b) => a.p.time - b.p.time);
 
-  // A-06: an UNCALIBRATED badge (firmware ≥ 0.3.5) signs relative levels in dBFS: they never make a dose or a LAFmax
-  const calibrated = badge.filter(({ cert }) => !cert.uncalibrated);
-  const noise = exposure(calibrated.map(({ p, cert }) => ({ laeq: p.values[0], validS: p.values[2], timeScale: cert.timeScale })));
-  const lafmax = calibrated.filter(({ p }) => p.values[2] > 0 && !Number.isNaN(p.values[1])).map(({ p }) => p.values[1]);
+  // A-06: an UNCALIBRATED badge (firmware ≥ 0.3.5) signs dBFS; its levels become estimates (estimateDbA, "≈")
+  const level = (cert: { uncalibrated: boolean }, x: number) => (cert.uncalibrated && !Number.isNaN(x) ? estimateDbA(x) : x);
+  const noise = exposure(badge.map(({ p, cert }) => ({ laeq: level(cert, p.values[0]), validS: p.values[2], timeScale: cert.timeScale })));
+  const lafmax = badge.filter(({ p }) => p.values[2] > 0 && !Number.isNaN(p.values[1])).map(({ p, cert }) => level(cert, p.values[1]));
+  const estimated = badge.some(({ cert }) => cert.uncalibrated);
 
   const series = station.map(({ p, cert }) => ({ p, cert, w: wbgt(p.values[0], p.values[1], p.values[2], cert.outdoor) }));
   const valid = series.map((s) => s.w).filter((w) => !Number.isNaN(w));
@@ -73,5 +76,6 @@ export function summarizeDay(facts: DayFacts): DaySummary {
     minutesBlack,
     coverage: coverage(facts),
     demo: rows.some(({ cert }) => cert.demo),
+    estimated,
   };
 }

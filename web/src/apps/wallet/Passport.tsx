@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DayResult } from "../../core/bundle";
 import { parseCert } from "../../core/cert";
+import { estimateDbA } from "../../core/noise";
 import { applyHolders, parseHolderCard } from "../../core/holder";
 import { parsePacket, TYPE_BADGE } from "../../core/packet";
 import { wbgt } from "../../core/wbgt";
@@ -127,7 +128,7 @@ function DayRowCard({ day, open, onToggle }: { day: DayRow; open: boolean; onTog
       </button>
       {s ? (
         <dl className="facts">
-          <div><dt>{t("sum.dose")}</dt><dd>{s.dosePercent === null ? "—" : `${num(s.dosePercent, 0)} %`}</dd></div>
+          <div><dt>{t("sum.dose")}</dt><dd>{s.dosePercent === null ? "—" : `${s.estimated ? "≈ " : ""}${num(s.dosePercent, 0)} %`}</dd></div>
           <div><dt>{t("sum.wbgt_max")}</dt><dd>{s.maxWbgt === null ? "—" : `${num(s.maxWbgt)} °C`}</dd></div>
           <div><dt>{t("passport.packets")}</dt><dd>{day.leaf_count}</dd></div>
           <div><dt>{t("verify.tech.coverage")}</dt><dd>{coverage.length ? `${num(Math.min(...coverage), 0)} %` : "—"}</dd></div>
@@ -170,8 +171,8 @@ function DayDetails({ day }: { day: DayRow }) {
             const c = await deps.store.getCert(r.device_id);
             uncalibrated.set(r.device_id, c ? parseCert(c.raw).uncalibrated : false);
           }
-          // the chart is in dB(A): the relative dBFS of an UNCALIBRATED badge does not belong on it (A-06)
-          if (!Number.isNaN(v[0]) && !uncalibrated.get(r.device_id)) out.laeq.push([r.time, v[0]]);
+          // A-06: an UNCALIBRATED badge's dBFS goes on the dB(A) chart as its estimate
+          if (!Number.isNaN(v[0])) out.laeq.push([r.time, uncalibrated.get(r.device_id) ? estimateDbA(v[0]) : v[0]]);
         } else {
           if (!outdoor.has(r.device_id)) {
             const c = await deps.store.getCert(r.device_id);

@@ -13,6 +13,7 @@ import { certBody, signCert } from "../src/core/cert";
 import { sealPacket, walletPublicKey } from "../src/core/seal";
 import { phoneEstimate } from "../src/apps/wallet/soundPreview";
 import { publicKey } from "../src/core/ed25519";
+import { estimateDbA } from "../src/core/noise";
 import { packetBody, signPacket } from "../src/core/packet";
 import { openShare, parseShareFragment } from "../src/core/share";
 import { verifyTokenSignature } from "../src/core/tsa";
@@ -267,7 +268,7 @@ describe("a shift from start to a sealed day (F-17…F-21)", () => {
     expect((await todayModel(deps)).soundless).toBe(false);
   });
 
-  it("A-06: an UNCALIBRATED badge's signed dBFS is a level on Today, never a dose, a LAFmax or a dB(A) point", async () => {
+  it("A-06: an UNCALIBRATED badge's signed dBFS becomes approximate dB(A) and an approximate dose, marked as estimates", async () => {
     const { deps, state, at } = setup();
     const seed = h(V.seeds.badge.seed);
     const cert = signCert(certBody({ deviceType: 2, flags: 5, devicePub: publicKey(seed), siteCode: "",
@@ -282,14 +283,23 @@ describe("a shift from start to a sealed day (F-17…F-21)", () => {
     await syncOnce(deps);
     const today = await todayModel(deps);
     expect(today.uncalibrated).toBe(true);
+    expect(today.estimated).toBe(true);
     expect(today.levelDbfs).toBeCloseTo(-35.9, 4);
-    expect([today.dosePercent, today.lex8h, today.band, today.laeqNow, today.soundless]).toEqual([null, null, null, null, false]);
+    // the phone comparison: −42 dBFS ≈ 35 dB, −18 ≈ 60, so −35.9 ≈ 41.35 dB(A)
+    expect(today.laeqNow!).toBeCloseTo(estimateDbA(-35.9), 4);
+    expect(today.laeqNow!).toBeCloseTo(41.35, 1);
+    expect(today.laeqBand).toBe("green");
+    expect(today.dosePercent!).toBeGreaterThan(0);
+    expect(today.band).toBe("green");
+    expect(today.soundless).toBe(false);
     at(T0 + 61);
     await endShift(deps, "test");
     at(T0 + 90);
     await syncOnce(deps);
     const [day] = await deps.store.days();
-    expect(day!.summary).toMatchObject({ dosePercent: null, lex8h: null, maxLafmax: null, minutesAtOrAbove85: 0 });
+    expect(day!.summary).toMatchObject({ estimated: true, minutesAtOrAbove85: 0 });
+    expect(day!.summary!.dosePercent!).toBeCloseTo(today.dosePercent!, 9);
+    expect(day!.summary!.maxLafmax!).toBeCloseTo(estimateDbA(-28.5), 4);
   });
 
   it("T-18: without fresh data the heat status is GREY and the dose has no value", async () => {
@@ -339,10 +349,10 @@ describe("private real-time sound", () => {
     }
   });
 
-  it("interpolates the three phone comparisons and names values outside that range", () => {
+  it("interpolates the three phone comparisons and goes on the same lines beyond them", () => {
     const t = (k: string) => k;
     expect([-42, -30, -18, -12.5, -7].map((v) => phoneEstimate(v, t))).toEqual(["≈ 35 dB", "≈ 48 dB", "≈ 60 dB", "≈ 70 dB", "≈ 80 dB"]);
-    expect(phoneEstimate(-49, t)).toBe("today.sound.low");
-    expect(phoneEstimate(-6, t)).toBe("today.sound.high");
+    // beyond the comparisons the same lines go on, up to full scale (A-06: a number, marked as an estimate)
+    expect([phoneEstimate(-49, t), phoneEstimate(-6, t), phoneEstimate(0, t), phoneEstimate(3, t)]).toEqual(["≈ 28 dB", "≈ 82 dB", "≈ 93 dB", "≈ 93 dB"]);
   });
 });

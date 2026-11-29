@@ -4,6 +4,7 @@ import { parseCert } from "../../core/cert";
 import { verifySignature } from "../../core/ed25519";
 import { CTX_PACKET, PACKET_BODY_LEN, PACKET_VERSION, parsePacket, TYPE_BADGE } from "../../core/packet";
 import { SEALED_LEN, openSealed } from "../../core/seal";
+import { estimateDbA } from "../../core/noise";
 
 export interface SoundPreview {
   badgeId: string;
@@ -36,10 +37,7 @@ export function openSoundPreview(hex: string, walletKey: Uint8Array, certRaw: Ui
   }
 }
 
-/** The demo badge's quiet, speech and shout comparisons. Outside them, report a range, without extrapolating. */
-export function phoneEstimate(raw: number, t: (key: string) => string): string {
-  if (raw < -42) return t("today.sound.low");
-  if (raw > -7) return t("today.sound.high");
-  const estimate = raw <= -18 ? 35 + (raw + 42) * 25 / 24 : 60 + (raw + 18) * 20 / 11;
-  return `≈ ${Math.round(estimate)} dB`;
+/** The demo badge's level as an approximate dB by its comparison with a phone (estimateDbA, A-06). */
+export function phoneEstimate(raw: number, _t?: (key: string) => string): string {
+  return `≈ ${Math.round(estimateDbA(raw))} dB`;
 }

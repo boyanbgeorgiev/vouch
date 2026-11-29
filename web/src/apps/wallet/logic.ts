@@ -8,7 +8,7 @@ import { base64UrlToBytes, bytesToHex, equalBytes, hexToBytes } from "../../core
 import { parseCert, verifyCert } from "../../core/cert";
 import { type BundleHolder, checkHolderCard, parseAtt, parseHolderCard } from "../../core/holder";
 import { dayOrder, mth, path } from "../../core/merkle";
-import { exposure, type NoiseBand, noiseBand } from "../../core/noise";
+import { estimateDbA, exposure, type NoiseBand, noiseBand } from "../../core/noise";
 import { packetHash, parsePacket, TYPE_BADGE, TYPE_STATION } from "../../core/packet";
 import { openSealed, walletPublicKey } from "../../core/seal";
 import { newShareKey, sealShare, shareUrl } from "../../core/share";
@@ -453,8 +453,10 @@ export interface TodayModel {
   soundless: boolean;
   /** the badge's certificate says UNCALIBRATED (W-13) */
   uncalibrated: boolean;
-  /** an UNCALIBRATED badge (firmware ≥ 0.3.5) signs A-weighted dBFS: its newest fresh level, never a dose */
+  /** an UNCALIBRATED badge (firmware ≥ 0.3.5) signs A-weighted dBFS: its newest fresh level */
   levelDbfs: number | null;
+  /** the levels and the dose are estimates from dBFS (estimateDbA): shown with "≈" */
+  estimated: boolean;
 }
 
 const previousHeat = new Map<string, HeatState>();
@@ -468,7 +470,7 @@ export async function todayModel(deps: Deps, demoOffsetC = 0): Promise<TodayMode
     paired: !!pairing, badgeId: pairing?.device_id ?? null, demo: false,
     shift: shift ? { stationId: shift.station_id, siteCode: shift.site_code, tStart: shift.t_start, decl: shift.decl } : null,
     dosePercent: null, lex8h: null, band: null, laeqNow: null, laeqBand: null, heat: null, lastBadgeTime: null, lastStationTime: null,
-    soundless: false, uncalibrated: false, levelDbfs: null,
+    soundless: false, uncalibrated: false, levelDbfs: null, estimated: false,
   };
   if (pairing) {
     const cert = await deps.store.getCert(pairing.device_id);
@@ -482,20 +484,20 @@ export async function todayModel(deps: Deps, demoOffsetC = 0): Promise<TodayMode
       m.lastBadgeTime = last.time;
       const v = parsePacket(last.raw).values;
       const fresh = now - last.time <= 3 * cert.interval_s;
+      // A-06: without a calibration the badge signs dBFS; the levels and the dose are then estimates (≈)
+      const level = (x: number) => (m.uncalibrated && !Number.isNaN(x) ? estimateDbA(x) : x);
+      m.estimated = m.uncalibrated;
       if (fresh && v[2] > 0 && !Number.isNaN(v[0])) {
-        // A-06: without a calibration the level is relative (dBFS); it is shown as such and makes no dose
         if (m.uncalibrated) m.levelDbfs = v[0];
-        else {
-          m.laeqNow = v[0];
-          m.laeqBand = noiseBand(v[0]);
-        }
+        m.laeqNow = level(v[0]);
+        m.laeqBand = noiseBand(m.laeqNow);
       }
       // records arrive, signed, but without a level: say why there is no dose instead of a bare "no data"
       m.soundless = fresh && !(v[2] > 0 && !Number.isNaN(v[0]));
-      if (shift && !m.uncalibrated) {
+      if (shift) {
         const e = exposure(rows.filter((r) => r.time >= shift.t_start).map((r) => {
           const x = parsePacket(r.raw).values;
-          return { laeq: x[0], validS: x[2], timeScale: cert.time_scale };
+          return { laeq: level(x[0]), validS: x[2], timeScale: cert.time_scale };
         }));
         m.dosePercent = e.dosePercent;
         m.lex8h = e.lex8h;
