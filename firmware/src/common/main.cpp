@@ -87,6 +87,8 @@ static void handle_command(String line) {
 
     if (cmd == "INFO") {
         cmd_info();
+    } else if (cmd == "MQTTDIAG") {
+        net_mqtt_diag();
     } else if (cmd == "KEYGEN") {
         bool force = args.equalsIgnoreCase("FORCE");
         if (!args.isEmpty() && !force) return serial_reply("ERR usage: KEYGEN [FORCE]");

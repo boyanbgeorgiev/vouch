@@ -173,18 +173,25 @@ def _open_inbox(request: Request, inbox_id: str):
 
 
 @router.get("/inbox/{inbox_id}")
-def read_inbox(inbox_id: str, request: Request, after: int = 0, limit: int = 500):
+def read_inbox(inbox_id: str, request: Request, response: Response, after: int = 0, limit: int = 500):
     limit = max(1, min(limit, 500))
     conn = _open_inbox(request, inbox_id)
     try:
         rows = conn.execute("SELECT seq, raw, sealed FROM items WHERE inbox_id = ? AND seq > ? ORDER BY seq LIMIT ?",
                             (inbox_id, after, limit)).fetchall()
-        conn.execute("UPDATE inboxes SET last_seen = ? WHERE inbox_id = ?", (clock.now(), inbox_id))
+        now = clock.now()
+        sound = conn.execute("SELECT envelope FROM live_sound WHERE inbox_id=? AND received_at BETWEEN ? AND ?",
+                             (inbox_id, now - db.SOUND_FRESH_S, now)).fetchone()
+        conn.execute("UPDATE inboxes SET last_seen = ? WHERE inbox_id = ?", (now, inbox_id))
         conn.commit()
     finally:
         conn.close()
     items = [{"seq": r[0], "data": bytes(r[1]).hex(), "sealed": bool(r[2])} for r in rows]
-    return {"items": items, "next_after": items[-1]["seq"] if items else after}
+    response.headers["Cache-Control"] = "private, no-store"
+    result = {"items": items, "next_after": items[-1]["seq"] if items else after}
+    if sound:
+        result["sound"] = bytes(sound[0]).hex()
+    return result
 
 
 @router.post("/inbox/{inbox_id}/ack")

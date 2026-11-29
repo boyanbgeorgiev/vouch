@@ -169,6 +169,36 @@ static String s_topic_base, s_topic_ack, s_topic_status, s_mqtt_uri, s_mqtt_pass
 static char s_mqtt_id[17] = "";
 static volatile uint32_t s_sent_records = 0;
 
+static char s_last_mqtt_error[96] = "last=none";
+static portMUX_TYPE s_mqtt_error_lock = portMUX_INITIALIZER_UNLOCKED;
+
+void net_mqtt_diag() {
+#if PSP_USE_MQTT
+    char detail[sizeof s_last_mqtt_error];
+    portENTER_CRITICAL(&s_mqtt_error_lock);
+    memcpy(detail, s_last_mqtt_error, sizeof detail);
+    portEXIT_CRITICAL(&s_mqtt_error_lock);
+    serial_reply("OK connected=%d %s", (int)s_connected, detail);
+#else
+    serial_reply("OK transport=https");
+#endif
+}
+
+static void mqtt_error(const esp_mqtt_error_codes_t *err) {
+    char detail[sizeof s_last_mqtt_error] = "last=unknown";
+    if (err && err->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED) {
+        snprintf(detail, sizeof detail, "last=refused connack=%d", (int)err->connect_return_code);
+    } else if (err && err->error_type == MQTT_ERROR_TYPE_TCP_TRANSPORT) {
+        snprintf(detail, sizeof detail, "last=transport esp=0x%x tls=%d verify=0x%x errno=%d",
+                 (unsigned)err->esp_tls_last_esp_err, err->esp_tls_stack_err,
+                 (unsigned)err->esp_tls_cert_verify_flags, err->esp_transport_sock_errno);
+    }
+    portENTER_CRITICAL(&s_mqtt_error_lock);
+    memcpy(s_last_mqtt_error, detail, sizeof detail);
+    portEXIT_CRITICAL(&s_mqtt_error_lock);
+    LOGW("mqtt", "%s", detail);
+}
+
 static void mqtt_event(void *, esp_event_base_t, int32_t event_id, void *event_data) {
     esp_mqtt_event_handle_t ev = (esp_mqtt_event_handle_t)event_data;
     switch ((esp_mqtt_event_id_t)event_id) {
@@ -210,7 +240,7 @@ static void mqtt_event(void *, esp_event_base_t, int32_t event_id, void *event_d
             break;
         }
         case MQTT_EVENT_ERROR:
-            LOGW("mqtt", "error");
+            mqtt_error(ev->error_handle);
             break;
         default:
             break;
@@ -385,6 +415,27 @@ static void publish_dust() {
 }
 #endif
 
+#if PSP_DEVICE_TYPE == 2 && PSP_USE_MQTT && PSP_SEAL
+static void publish_sound_preview() {
+    static uint32_t last_try = 0;
+    if (!net_link_up() || g_state != ST_RUN || millis() - last_try < 2000) return;
+    last_try = millis();
+    uint8_t envelope[PSP_ENVELOPE_LEN];
+    if (!badge_sound_envelope(envelope)) return;
+    static const char digits[] = "0123456789abcdef";
+    char hex[2 * PSP_ENVELOPE_LEN + 1];
+    for (size_t i = 0; i < sizeof envelope; ++i) {
+        hex[2 * i] = digits[envelope[i] >> 4];
+        hex[2 * i + 1] = digits[envelope[i] & 15];
+    }
+    hex[sizeof hex - 1] = 0;
+    char body[sizeof hex + 64];
+    int size = snprintf(body, sizeof body, "{\"online\":true,\"type\":2,\"fw\":\"%s\",\"sound\":\"%s\"}", FW_VERSION, hex);
+    if (esp_mqtt_client_publish(s_mqtt, s_topic_status.c_str(), body, size, 0, 0) < 0)
+        LOGW("mqtt", "sound preview publish failed");
+}
+#endif
+
 static bool wifi_connect() {
     String ssid = store_get_str("ssid", WIFI_SSID), pass = store_get_str("pass", WIFI_PASS);
     WiFi.begin(ssid.c_str(), pass.c_str());
@@ -465,6 +516,8 @@ static void net_task(void *) {
         batches_tick();
 #if PSP_DEVICE_TYPE == 1 && PSP_USE_MQTT
         publish_dust();
+#elif PSP_DEVICE_TYPE == 2 && PSP_USE_MQTT && PSP_SEAL
+        publish_sound_preview();
 #endif
         vTaskDelay(pdMS_TO_TICKS(100));
     }

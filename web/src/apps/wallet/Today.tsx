@@ -7,6 +7,7 @@ import { useI18n } from "../../i18n";
 import { Banner, Card, Gauge, heatTone, Live, PhaseBar, Status, StatusField, Term, type Tone, useTween } from "../../ui/ui";
 import { dustFor } from "./dust";
 import { endShift, parseStationSticker, startShift } from "./logic";
+import { phoneEstimate, soundIsFresh } from "./soundPreview";
 import { Scanner } from "./Scanner";
 import type { Decl } from "./store";
 import { useWallet } from "./useWallet";
@@ -15,7 +16,7 @@ const BAND_TONE: Record<string, Tone> = { green: "green", yellow: "yellow", oran
 
 export function Today() {
   const { t, num, time, date } = useI18n();
-  const { today, run, lastSync, invalid, demoOffsetC, syncNow } = useWallet();
+  const { today, sound, run, lastSync, invalid, demoOffsetC, syncNow } = useWallet();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -44,13 +45,27 @@ export function Today() {
       {today.shift ? (
         <p className="shiftbar"><Live /> <strong>{t("today.running")}</strong> <span>{t("today.since", { at: time(today.shift.tStart) })} · {today.shift.siteCode}</span></p>
       ) : null}
+      {today.demo && today.uncalibrated ? (
+        <Card title={t("today.sound.live")}>
+          {sound && sound.badgeId === today.badgeId && soundIsFresh(sound.time, now) ? (
+            <>
+              <p className="dust-now"><Live /> <strong>{sound.profile === 1 && !sound.clipped
+                ? phoneEstimate(sound.dbfs, t) : `${num(sound.dbfs, 1)} dBFS`}</strong></p>
+              {sound.profile === 1 && !sound.clipped
+                ? <p className="muted">{t("today.sound.raw", { value: num(sound.dbfs, 1) })}</p> : null}
+              {sound.clipped ? <p>{t("today.sound.clip")}</p> : null}
+              <p className="muted">{t(sound.profile === 1 && !sound.clipped ? "today.sound.note" : "today.sound.digital")}</p>
+            </>
+          ) : <p>{t("today.sound.wait")}</p>}
+        </Card>
+      ) : null}
       <Card title={t("today.noise")} className="card-dose">
         {today.shift ? (
           <div aria-live="polite">
             <div className="dose-value"><span aria-hidden="true">{doseShown === null ? "—" : `${num(doseShown, 0)} %`}</span><span className="sr-only">{dose === null ? "—" : `${num(dose, 0)} %`}</span></div>
             <Gauge value={dose} tone={today.band ? BAND_TONE[today.band]! : "grey"} label={t("today.dose.bar", { pct: dose === null ? 0 : Math.round(dose) })} mark="100 %" />
             {today.band ? <StatusField tone={BAND_TONE[today.band]!} title={t(`noise.band.${today.band}`)} /> : today.soundless ? (
-              <StatusField tone="grey" title={t("today.nosound")}><p>{t(today.uncalibrated ? "today.nosound.uncal" : "today.nosound.mic")}</p></StatusField>
+              <StatusField tone="grey" title={t(today.uncalibrated ? "today.sound.nodose" : "today.nosound")}><p>{t(today.uncalibrated ? "today.nosound.uncal" : "today.nosound.mic")}</p></StatusField>
             ) : <StatusField tone="grey" title={t("today.nodata")} />}
             <dl className="facts">
               <div><dt>LEX,8h</dt><dd>{today.lex8h === null ? "—" : `${num(today.lex8h)} dB(A)`}</dd></div>

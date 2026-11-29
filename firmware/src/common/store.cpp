@@ -176,3 +176,29 @@ bool sign_packet(psp_packet_fields &f, uint8_t out[PSP_PACKET_LEN]) {
 #endif
     return true;
 }
+
+#if PSP_DEVICE_TYPE == 2 && PSP_USE_MQTT && PSP_SEAL
+// A private live display frame. Type 0x82 is deliberately outside the signed exposure packet types.
+// It uses the existing serializer and signer, and consumes no exposure counter or flash writes.
+bool sign_sound_preview(uint32_t second, float dbfs, bool clipped, uint8_t out[PSP_PACKET_LEN]) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    constexpr uint16_t flags = PSP_FLAG_DEMO | PSP_FLAG_UNCALIBRATED;
+    uint32_t now = now_unix();
+    bool ok = s_ok && g_id.has_cert && (g_id.cf.flags & flags) == flags && time_valid() &&
+              second >= g_id.cf.issued_at && second <= now && now - second <= 3 && isfinite(dbfs);
+    if (ok) {
+        psp_packet_fields fields = {};
+        fields.type = 0x82;
+        fields.time = second;
+        memcpy(fields.device_id, g_id.pub, PSP_DEVICE_ID_LEN);
+        fields.values[0] = dbfs;
+        fields.values[1] = PSP_SOUND_PHONE_PROFILE;
+        fields.values[2] = clipped ? 1.0f : 0.0f;
+        fields.values[3] = NAN;
+        psp_packet_build(&fields, out);
+        psp_packet_sign(out, s_sk);
+    }
+    xSemaphoreGive(s_lock);
+    return ok;
+}
+#endif
