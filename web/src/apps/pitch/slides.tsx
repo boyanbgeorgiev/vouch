@@ -112,6 +112,17 @@ const REGIMES: [string, string, number, number, string][] = [
   ["Нови", "несвикнали", 0, 60, "pt-mteam-stop"],
 ];
 
+/** Behind the scenes, in the order it happened: the file in /deck/making, its caption, and the one landscape shot. */
+const MAKING: [string, string, boolean?][] = [
+  ["01", "В магазина за инструменти"],
+  ["02", "Прибиране с пръта"],
+  ["03", "Прътът и вечерята"],
+  ["04", "Боядисваме топката в черно"],
+  ["05", "Тест на Черната топка с горелка"],
+  ["06", "Стойката е готова", true],
+  ["07", "Почивка между компилациите"],
+];
+
 /** What the system is built with, by where the code runs. Every name is in the repository. */
 const STACK: { name: string; where: string; logos: LogoName[]; items: [string, string][] }[] = [
   { name: "Устройства", where: "фърмуер", logos: ["espressif", "cplusplus", "platformio"], items: [["ESP32", "WROOM-32 за станцията, S3 за значката"], ["C++ · PlatformIO · FreeRTOS", "един код, два профила"], ["Monocypher", "Ed25519 в чипа; ключът стои в NVS"], ["Микрофон · АЦП 48 kHz", "A-тегло и ниво, смятани в уреда"], ["DS18B20 ×2 · DHT22", "глобус, мокър термометър, въздух"]] },
@@ -781,5 +792,29 @@ export const SLIDES: SlideDef[] = [
     say: ["Това са истинските екрани на Vouch, а уредите са симулирани от пулта вляво, за да не зависим от мрежата в залата: каквото пуснем, телефонът и таблото го показват веднага."],
     src: "Истинските екрани на приложението: портфейл, табло и страница на лекаря. Уредите са симулирани от пулта, 1 s = 5 мин работа.",
     body: () => <Tour />,
+  },
+  {
+    id: "making",
+    tone: "ink",
+    sec: "Приложение · зад кадър",
+    title: "Как го направихме",
+    secs: 0,
+    appendix: true,
+    cue: "За края или за въпросите. Без думи, или едно изречение.",
+    say: ["Черната топка и стойката ги направихме сами: от магазина за инструменти до горелката в хола."],
+    src: "Снимки на отбора по време на LiberHack. Лицата на случайни хора в кадъра са размазани.",
+    body: () => (
+      <>
+      <h1 className="pt-title pt-title-s an">Как го направихме</h1>
+      <div className="pt-making">
+        {MAKING.map(([file, caption, wide], n) => (
+          <figure key={file} className={`an${wide ? " pt-making-wide" : ""}`} style={i(1 + n)}>
+            <img src={`/deck/making/${file}.jpg`} alt={caption} loading="lazy" />
+            <figcaption>{caption}</figcaption>
+          </figure>
+        ))}
+      </div>
+      </>
+    ),
   },
 ];

@@ -18,3 +18,5 @@ __pycache__/
 # host-only web guard for passport.stampr.eu (see CLAUDE.md, docs/decisions.md D-01)
 .htaccess
 .vscode/
+# the team photos of the deck (П9): served by the live site, not published in this repository
+web/public/deck/making/
