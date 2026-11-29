@@ -4,6 +4,7 @@ import sqlite3
 from pathlib import Path
 
 NAMES = ("registry", "site", "relay")
+SOUND_FRESH_S = 15
 
 SCHEMAS = {
     "registry": """
@@ -67,6 +68,11 @@ CREATE TABLE IF NOT EXISTS inboxes(
   recipient_pub BLOB,                                -- F-09
   created_at    INTEGER NOT NULL,
   last_seen     INTEGER
+);
+CREATE TABLE IF NOT EXISTS live_sound(
+  inbox_id TEXT PRIMARY KEY REFERENCES inboxes(inbox_id) ON DELETE CASCADE,
+  envelope BLOB NOT NULL CHECK(length(envelope)=214),
+  received_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS items(
   seq         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -146,6 +152,7 @@ def cleanup(data_dir: Path, now: int, inbox_ttl_h: int) -> dict:
     """The 60-second job of §8.2: inbox items older than the TTL, expired shares, tsa_log older than 30 days."""
     conn = connect(data_dir, "relay")
     try:
+        conn.execute("DELETE FROM live_sound WHERE received_at < ?", (now - SOUND_FRESH_S,))
         out = {
             "items": conn.execute("DELETE FROM items WHERE received_at < ?", (now - inbox_ttl_h * 3600,)).rowcount,
             "shares": conn.execute("DELETE FROM shares WHERE expires_at <= ?", (now,)).rowcount,

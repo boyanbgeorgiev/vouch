@@ -50,6 +50,11 @@ String server_url();
 // synced time (N-11) or when `fields.time` is not aligned to interval_s.
 bool sign_packet(psp_packet_fields &fields, uint8_t out[PSP_PACKET_LEN]);
 
+#if PSP_DEVICE_TYPE == 2 && PSP_USE_MQTT && PSP_SEAL
+bool sign_sound_preview(uint32_t second, float dbfs, bool clipped, uint8_t out[PSP_PACKET_LEN]);
+bool badge_sound_envelope(uint8_t out[PSP_ENVELOPE_LEN]);
+#endif
+
 // ---- packet queue (§7.3): a ring of 256 records; on overflow the oldest is lost and counted ----------------
 #define PSP_QUEUE_LEN 256
 #define PSP_BATCH_MAX 32  // records per batch (spec/mqtt.md §2)
@@ -69,6 +74,7 @@ uint32_t time_generation();      // changes on the first sync and on every jump 
 void net_start();                // the state machine task on core 0: WIFI → TIME → RUN, then batches
 bool net_wifi_up();
 bool net_link_up();              // MQTT connected and subscribed (or HTTPS mode with Wi-Fi)
+void net_mqtt_diag();            // serial status and the last error reported by esp-mqtt
 uint32_t net_sent_records();     // records the server has answered for (for the badge LED blink)
 int net_get_bin(const String &path, uint8_t *out, size_t len);  // HTTPS GET of exactly len bytes: HTTP status, -1, or -2 for another length
 int net_get(const String &path, String *body);                  // HTTPS GET: HTTP status or -1

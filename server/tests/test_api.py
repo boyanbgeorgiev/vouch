@@ -310,3 +310,39 @@ def test_dust_rejects_invalid_and_unlisted_sources(seeded):
     assert client.post("/v1/site/admin/bankrupt", json={"confirm": "FALIT"}, headers=ADMIN).status_code == 200
     mqtt.handle(settings, topic, json.dumps(good).encode())
     assert client.get("/v1/site/status").json()["dust"] == []
+
+
+def test_private_sound_status_updates_only_the_current_encrypted_pairing(seeded, monkeypatch):
+    client, settings = seeded
+    topic = f"pasport/v1/relay/badges/{BADGE_ID}/status"
+    def publish(envelope, status_topic=topic):
+        body = json.dumps({"online": True, "type": 2, "fw": "test", "sound": envelope}).encode()
+        assert mqtt.handle(settings, status_topic, body) is None
+
+    publish(ENVELOPE.hex())  # unpaired
+    inbox = pair(client, recipient=KAT["d06"]["wallet_pub"]).json()
+    path = "/v1/relay/inbox/" + inbox["inbox_id"]
+    auth = {"Authorization": "Bearer " + inbox["inbox_token"]}
+    def read():
+        return client.get(path, headers=auth).json()
+    assert "sound" not in read()
+    for bad in ("xx" * 214, "00" * 214, ENVELOPE.hex()[:-2], ENVELOPE.hex() * 3):
+        publish(bad)
+    publish(ENVELOPE.hex(), f"pasport/v1/relay/badges/{STATION_ID}/status")
+    publish(ENVELOPE.hex(), f"pasport/v1/site/stations/{BADGE_ID}/status")
+    assert "sound" not in read()
+    publish(ENVELOPE.hex())
+    assert read() == {"items": [], "next_after": 0, "sound": ENVELOPE.hex()}
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 403
+    assert "sound" not in client.get("/v1/site/status").json()
+    second = ENVELOPE[:-1] + bytes([ENVELOPE[-1] ^ 1])  # the relay stores opaque bytes; the wallet verifies them
+    publish(second.hex())
+    assert read()["sound"] == second.hex()
+    monkeypatch.setattr(clock, "now", lambda: T0 + 46)
+    assert "sound" not in read()
+    publish(ENVELOPE.hex())
+    new = pair(client, recipient=KAT["d06"]["wallet_pub"]).json()
+    assert client.get(path, headers=auth).status_code == 403
+    assert "sound" not in client.get("/v1/relay/inbox/" + new["inbox_id"],
+                                     headers={"Authorization": "Bearer " + new["inbox_token"]}).json()

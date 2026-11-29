@@ -5,7 +5,7 @@ import threading
 import time
 from typing import Dict, Tuple
 
-PER_MINUTE = {"pair": 5, "tsa": 10, "share_create": 10, "read": 60, "packets": 120, "dust": 12}
+PER_MINUTE = {"pair": 5, "tsa": 10, "share_create": 10, "read": 60, "packets": 120, "dust": 12, "live_sound": 36}
 
 
 class Limiter:

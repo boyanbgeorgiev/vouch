@@ -5,12 +5,14 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { api } from "../../api";
 import { hexToBytes } from "../../core/bytes";
 import { ROOT_PUB_HEX } from "../../core/root_pub";
+import type { SoundPreview } from "./soundPreview";
 import { idbStore } from "./idbStore";
 import { type Deps, syncOnce, todayModel, type TodayModel, WalletError } from "./logic";
 import type { DayRow, ShareRow, Store } from "./store";
 
 export interface WalletState {
   deps: Deps;
+  sound?: SoundPreview;
   today: TodayModel;
   days: DayRow[];
   shares: ShareRow[];
@@ -49,6 +51,7 @@ export function WalletProvider({ children, fallback, failed }: { children: React
   const [store, setStore] = useState<Store | null>(null);
   const [openFailed, setOpenFailed] = useState(false);
   const [today, setToday] = useState<TodayModel>(EMPTY);
+  const [sound, setSound] = useState<SoundPreview>();
   const [days, setDays] = useState<DayRow[]>([]);
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [online, setOnline] = useState(true);
@@ -78,10 +81,12 @@ export function WalletProvider({ children, fallback, failed }: { children: React
     try {
       const report = await syncOnce(deps);
       setOnline(report.online);
+      setSound(report.online ? report.sound : undefined);
       if (report.online) setLastSync(now());
       if (report.invalid) setInvalid((n) => n + report.invalid);
     } catch {
       setOnline(false);
+      setSound(undefined);
     } finally {
       busy.current = false;
       await refresh();
@@ -129,7 +134,7 @@ export function WalletProvider({ children, fallback, failed }: { children: React
 
   if (openFailed) return <>{failed}</>;
   if (!deps) return <>{fallback}</>;
-  return <Ctx.Provider value={{ deps, today, days, shares, online, lastSync, invalid, demoOffsetC, run, syncNow }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ deps, today, sound, days, shares, online, lastSync, invalid, demoOffsetC, run, syncNow }}>{children}</Ctx.Provider>;
 }
 
 /** The wallet's screens over a state that is given, not read and synced: the pitch's walk-through (D-14). */

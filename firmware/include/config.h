@@ -11,7 +11,10 @@
 #if PSP_DEVICE_TYPE == 1
 #define FW_VERSION "0.3.4"
 #else
-#define FW_VERSION "0.3.2"
+#define FW_VERSION "0.3.4-sound"
+#ifndef PSP_SOUND_PHONE_PROFILE
+#define PSP_SOUND_PHONE_PROFILE 0
+#endif
 #endif
 
 // Server. SETURL overrides it in NVS (`url`). The MQTT URI is derived from it: https://h → wss://h/mqtt.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Badge: DFR0034 sound sensor via ADC1 DMA, A-07 at 48 kHz, one signed type-2 packet per interval.
-// Samples are processed in transient buffers; only the four noise measurements leave for the paired wallet.
+// Samples are processed in transient buffers; only numeric levels leave for the paired wallet.
 // HW-290's BMP180 temperature and pressure are available locally through ENV.
 // link_task (F-08) keeps the newest packet of the station set with SETSTATION; packet_task links to it (D-01).
 // With PSP_SEAL (F-09) packets leave sealed for the paired wallet (D-06): link_task also keeps its X25519 key
@@ -38,15 +38,15 @@ static portMUX_TYPE s_sound_mux = portMUX_INITIALIZER_UNLOCKED;
 struct SoundReading {
     float dbfs;
     uint16_t minimum, maximum, bias_mv;
-    uint32_t sample_ms;
-    bool valid;
+    uint32_t sample_ms, second;
+    bool valid, clipped;
 };
-static SoundReading s_sound = {NAN, 0, 0, 0, 0, false};
+static SoundReading s_sound = {NAN, 0, 0, 0, 0, 0, false, false};
 
-static void sound_update(float dbfs, const AdcWindow &window, bool valid) {
+static void sound_update(float dbfs, const AdcWindow &window, bool valid, uint32_t second, bool clipped) {
     SoundReading reading = {valid ? dbfs : NAN, window.minimum, window.maximum,
         uint16_t(window.count ? esp_adc_cal_raw_to_voltage(window.mean(), &s_adc_cal) : 0),
-        millis(), valid};
+        millis(), second, valid, clipped};
     portENTER_CRITICAL(&s_sound_mux);
     s_sound = reading;
     portEXIT_CRITICAL(&s_sound_mux);
@@ -141,7 +141,7 @@ static void audio_task(void *) {
         if (result != ESP_OK) {
             if (!s_mic_err) LOGW("audio", "invalid ADC DMA read (%d); restarting", int(result));
             s_mic_err = true;
-            sound_update(NAN, {}, false);
+            sound_update(NAN, {}, false, 0, false);
             adc_stop();
             installed = false;
             vTaskDelay(pdMS_TO_TICKS(100));
@@ -163,11 +163,12 @@ static void audio_task(void *) {
                 cur_gen = gen;
             } else {
                 float dbfs = NAN;
+                bool clipped = s_meter.window_sat > s_meter.window_n / 100;
                 bool good = psp_noise_end_second(&s_meter, !partial_second && window.usable(), &dbfs);
                 if (!partial_second) {
                     if (!good && !s_mic_err) LOGW("audio", "invalid sound window: check bias, wiring and ADC DMA");
                     s_mic_err = !good;
-                    sound_update(dbfs, window, good);
+                    sound_update(dbfs, window, good, second, clipped);
                 }
                 if (good && s_rawdb) serial_reply("RAW %lu %.2f", (unsigned long)(time_valid() ? second : 0), dbfs);
                 partial_second = false;
@@ -342,6 +343,26 @@ const uint8_t *device_wire(const uint8_t *packets, size_t n, size_t *len) {
     return packets;
 #endif
 }
+
+#if PSP_USE_MQTT && PSP_SEAL
+// Called only by the network task, like device_wire; its shared envelope buffer is copied before returning.
+bool badge_sound_envelope(uint8_t out[PSP_ENVELOPE_LEN]) {
+    portENTER_CRITICAL(&s_sound_mux);
+    SoundReading reading = s_sound;
+    portEXIT_CRITICAL(&s_sound_mux);
+    portENTER_CRITICAL(&s_link_mux);
+    bool paired = s_wallet_have;
+    portEXIT_CRITICAL(&s_link_mux);
+    uint8_t frame[PSP_PACKET_LEN];
+    if (!paired || !reading.valid || millis() - reading.sample_ms > 3000 ||
+        !sign_sound_preview(reading.second, reading.dbfs, reading.clipped, frame)) return false;
+    size_t size = 0;
+    const uint8_t *sealed = device_wire(frame, 1, &size);
+    if (!sealed || size != PSP_ENVELOPE_LEN) return false;
+    memcpy(out, sealed, size);
+    return true;
+}
+#endif
 
 const char *device_topic_branch() { return "relay/badges"; }
 

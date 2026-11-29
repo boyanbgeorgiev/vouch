@@ -132,7 +132,7 @@ export function createApi(base = "", fetchImpl: FetchLike = (i, init) => fetch(i
         ...(recipientPub ? { recipient_pub: bytesToHex(recipientPub) } : {}),
       }),
     inbox: (inboxId: string, token: string, after: number) =>
-      get<{ items: { seq: number; data: string; sealed: boolean }[]; next_after: number }>(`/v1/relay/inbox/${inboxId}?after=${after}&limit=500`, bearer(token)),
+      get<{ items: { seq: number; data: string; sealed: boolean }[]; next_after: number; sound?: string }>(`/v1/relay/inbox/${inboxId}?after=${after}&limit=500`, bearer(token)),
     ack: (inboxId: string, token: string, upToSeq: number) => send<{ deleted: number }>("POST", `/v1/relay/inbox/${inboxId}/ack`, { up_to_seq: upToSeq }, bearer(token)),
     unpair: (inboxId: string, token: string) => call(`/v1/relay/inbox/${inboxId}`, { method: "DELETE", headers: bearer(token) }).then(() => undefined),
     tsa: (digestHex: string) => send<{ tokens: TsaTokenDto[]; errors: unknown[] }>("POST", "/v1/relay/tsa", { digest: digestHex }),

@@ -9,6 +9,9 @@ import { addHolderCard, buildBundle, createShare, endShift, normalizeClaim, pair
 import { memoryStore } from "../src/apps/wallet/store";
 import { verifyBundle } from "../src/core/bundle";
 import { bytesToHex, hexToBytes } from "../src/core/bytes";
+import { certBody, signCert } from "../src/core/cert";
+import { sealPacket, walletPublicKey } from "../src/core/seal";
+import { phoneEstimate } from "../src/apps/wallet/soundPreview";
 import { publicKey } from "../src/core/ed25519";
 import { packetBody, signPacket } from "../src/core/packet";
 import { openShare, parseShareFragment } from "../src/core/share";
@@ -27,6 +30,7 @@ function backend() {
     certs: new Map<string, string>([[STATION, V.certs.station.hex], [BADGE, V.certs.badge.hex]]),
     stationPackets: [V.packets.P1.hex, V.packets.P2.hex],
     inbox: [] as { seq: number; data: string; sealed: boolean }[],
+    sound: undefined as string | undefined,
     acked: 0,
     recipient: "",
     shares: new Map<string, { blob: Uint8Array; token: string; ttl: number; views?: number }>(),
@@ -62,7 +66,7 @@ function backend() {
       guard();
       if (token !== "token-1") throw new ApiError(403, "FORBIDDEN");
       const items = state.inbox.filter((i) => i.seq > after);
-      return { items, next_after: items.length ? items[items.length - 1]!.seq : after };
+      return { items, sound: state.sound, next_after: items.length ? items[items.length - 1]!.seq : after };
     },
     ack: async (_id: string, _t: string, upTo: number) => {
       state.acked = upTo;
@@ -275,5 +279,45 @@ describe("a shift from start to a sealed day (F-17…F-21)", () => {
     const stale = await todayModel(deps);
     expect(stale.heat?.status.state).toBe("GREY");
     expect(stale.heat?.wbgt).toBeNull();
+  });
+});
+
+
+describe("private real-time sound", () => {
+  it("reads a signed preview without a shift or exposure items, and ignores stale or unauthenticated frames", async () => {
+    const { deps, state, at } = setup();
+    const seed = h(V.seeds.badge.seed);
+    const cert = signCert(certBody({ deviceType: 2, flags: 5, devicePub: publicKey(seed), siteCode: "",
+      issuedAt: T0 - 60, intervalS: 10, timeScale: 60, calOffsetCdb: 12000, rootPub: ROOT }), h(V.seeds.root.seed));
+    state.certs.set(BADGE, bytesToHex(cert));
+    await pairBadge(deps, BADGE, CLAIM);
+    const walletSk = h(V.d06.wallet_sk.seed);
+    const envelope = (type: number, signingSeed = seed, receiver = walletPublicKey(walletSk), raw = -18) => {
+      const frame = signPacket(packetBody({ type, deviceId: h(BADGE), counter: 0, time: T0, values: [raw, 1, 0, null] }), signingSeed);
+      return bytesToHex(sealPacket(frame, receiver, new Uint8Array(32).fill(3), new Uint8Array(24).fill(4)));
+    };
+    state.sound = envelope(0x82);
+    expect((await syncOnce(deps)).sound).toEqual({ badgeId: BADGE, time: T0, dbfs: -18, profile: 1, clipped: false });
+    expect(await deps.store.packetsOf(BADGE)).toEqual([]);
+    expect(await todayModel(deps)).toMatchObject({ uncalibrated: true, dosePercent: null, laeqNow: null });
+    expect(state.acked).toBe(0);
+    at(T0 + 16);
+    expect((await syncOnce(deps)).sound).toBeUndefined();
+    at(T0 - 4);
+    expect((await syncOnce(deps)).sound).toBeUndefined();
+    at(T0 + 2);
+    for (const unusable of [envelope(2), envelope(0x82, h(V.seeds.station.seed)),
+      envelope(0x82, seed, walletPublicKey(new Uint8Array(32).fill(9))), envelope(0x82, seed, undefined, NaN), "zz"]) {
+      state.sound = unusable;
+      expect(await syncOnce(deps)).toMatchObject({ online: true, invalid: 0, accepted: 0 });
+      expect((await syncOnce(deps)).sound).toBeUndefined();
+    }
+  });
+
+  it("interpolates the three phone comparisons and names values outside that range", () => {
+    const t = (k: string) => k;
+    expect([-42, -30, -18, -12.5, -7].map((v) => phoneEstimate(v, t))).toEqual(["≈ 35 dB", "≈ 48 dB", "≈ 60 dB", "≈ 70 dB", "≈ 80 dB"]);
+    expect(phoneEstimate(-49, t)).toBe("today.sound.low");
+    expect(phoneEstimate(-6, t)).toBe("today.sound.high");
   });
 });

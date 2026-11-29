@@ -16,6 +16,7 @@ import { summarizeDay } from "../../core/summary";
 import { parseTimeStampResp } from "../../core/tsa";
 import { verifyPacket } from "../../core/verify";
 import { type HeatState, teamStatus, type TeamStatus, w5, wbgt } from "../../core/wbgt";
+import { openSoundPreview, type SoundPreview } from "./soundPreview";
 import type { CertRow, DayRow, Decl, PacketRow, ShareRow, Store } from "./store";
 
 export interface Deps {
@@ -193,6 +194,7 @@ export async function endShift(deps: Deps, label: string): Promise<DayRow> {
 }
 
 export interface SyncReport {
+  sound?: SoundPreview;
   accepted: number;
   /** items that failed K-02 or were not from the paired devices; only counted, never stored */
   invalid: number;
@@ -210,6 +212,9 @@ async function pullInbox(deps: Deps, report: SyncReport): Promise<void> {
   if (!pairing) return;
   const cert = await ensureCert(deps, pairing.device_id, TYPE_BADGE);
   const res = await deps.api.inbox(pairing.inbox_id, pairing.inbox_token, pairing.after_seq);
+  if (res.sound && pairing.x25519_sk) {
+    report.sound = openSoundPreview(res.sound, pairing.x25519_sk, cert.raw, pairing.device_id, deps.now());
+  }
   if (res.items.length === 0) return;
   const rows: PacketRow[] = [];
   for (const item of res.items) {
@@ -467,10 +472,12 @@ export async function todayModel(deps: Deps, demoOffsetC = 0): Promise<TodayMode
     const cert = await deps.store.getCert(pairing.device_id);
     const rows = await deps.store.packetsOf(pairing.device_id);
     const last = rows[rows.length - 1];
-    if (cert && last) {
+    if (cert) {
       m.demo = cert.demo;
-      m.lastBadgeTime = last.time;
       m.uncalibrated = parseCert(cert.raw).uncalibrated;
+    }
+    if (cert && last) {
+      m.lastBadgeTime = last.time;
       const v = parsePacket(last.raw).values;
       const fresh = now - last.time <= 3 * cert.interval_s;
       if (fresh && v[2] > 0 && !Number.isNaN(v[0])) {

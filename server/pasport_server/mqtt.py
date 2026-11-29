@@ -79,6 +79,45 @@ def _receive_dust(settings, station_id: str, payload: bytes) -> None:
         conn.close()
 
 
+def _receive_sound(settings, device: str, payload: bytes) -> None:
+    # Normal retained status and LWT carry no preview. Values only exist inside the wallet's ciphertext.
+    if len(payload) < 2 * ingest.ENVELOPE or len(payload) > 512:
+        return
+    try:
+        message = json.loads(payload)
+    except (ValueError, UnicodeError, RecursionError):
+        return
+    if not isinstance(message, dict) or message.get("online") is not True or message.get("type") != 2:
+        return
+    sound = message.get("sound")
+    if not isinstance(sound, str) or len(sound) != 2 * ingest.ENVELOPE:
+        return
+    try:
+        sealed = bytes.fromhex(sound)
+    except ValueError:
+        return
+    if len(sealed) != ingest.ENVELOPE or sealed[:4] != b"PSE1" or sealed[4:12].hex() != device:
+        return
+    reg = db.connect(settings.data_dir, "registry")
+    try:
+        active = reg.execute("SELECT 1 FROM devices WHERE device_id=? AND type=2 AND revoked_at IS NULL",
+                             (device,)).fetchone()
+    finally:
+        reg.close()
+    if not active or not limiter.allow("live_sound", device):
+        return
+    conn = db.connect(settings.data_dir, "relay")
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO live_sound(inbox_id, envelope, received_at) "
+                "SELECT inbox_id, ?, ? FROM inboxes WHERE device_id=? AND recipient_pub IS NOT NULL "
+                "ON CONFLICT(inbox_id) DO UPDATE SET envelope=excluded.envelope, received_at=excluded.received_at",
+                (sealed, clock.now(), device))
+    finally:
+        conn.close()
+
+
 def handle(settings, topic: str, payload: bytes) -> Optional[Tuple[str, bytes]]:
     """(ack topic, ack JSON) for a packet batch; None for status messages and for messages that are dropped."""
     dust = DUST_TOPIC.fullmatch(topic)
@@ -89,10 +128,17 @@ def handle(settings, topic: str, payload: bytes) -> Optional[Tuple[str, bytes]]:
             log.warning("Dust reading unavailable (database)")
         return None
     m = TOPIC.match(topic)
-    if not m or m.group(4) is None:
+    if not m or not DEVICE_ID.fullmatch(m.group(2)):
         return None
     branch, device, batch = m.group(1), m.group(2), m.group(4)
-    if not DEVICE_ID.match(device) or not BATCH.match(batch):
+    if batch is None:
+        if branch == "relay/badges":
+            try:
+                _receive_sound(settings, device, payload)
+            except sqlite3.Error:
+                log.warning("Sound preview unavailable (database)")
+        return None
+    if not BATCH.match(batch):
         return None  # dropped without an ack (spec/mqtt.md §6)
     ack_topic = f"pasport/v1/{branch}/{device}/ack"
     badge = branch == "relay/badges"
