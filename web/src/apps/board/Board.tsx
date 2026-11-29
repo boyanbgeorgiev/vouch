@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // /board — the foreman's screen (SPEC §9.5, F-25). Teams, never people. No data is GREY, never GREEN.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type SiteInfoDto, type SiteStatusDto, type TeamStatusDto } from "../../api";
+import type { HeatState } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
-import { onTour } from "../../tour/mode";
+import { onTour, TOUR } from "../../tour/mode";
 import { Banner, heatTone, LangSwitch, Live, Mark, PhaseBar, RoleTabs, Status, useTween } from "../../ui/ui";
+import { MAX_C, rampStep, STEP_C, TICK_MS, withExtraHeat } from "./heat";
 
 const WORKLOAD_ICON: Record<string, string> = { rest: "○", light: "◔", moderate: "◑", heavy: "◕", very_heavy: "●" };
 
@@ -41,10 +43,35 @@ export default function Board() {
     };
   }, []);
 
+  // Z / X: the presenter's heat (heat.ts). Not in the walk-through, which has its own panel.
+  const [goal, setGoal] = useState(0);
+  const [extra, setExtra] = useState(0);
+  const previous = useRef(new Map<string, HeatState>());
+  useEffect(() => {
+    if (TOUR) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable)) return;
+      // by position, so that a Bulgarian layout works too
+      if (e.code === "KeyZ") setGoal((g) => Math.min(MAX_C, g + STEP_C));
+      else if (e.code === "KeyX") setGoal(0);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    if (extra === goal) return;
+    const id = setTimeout(() => setExtra((x) => rampStep(x, goal)), TICK_MS);
+    return () => clearTimeout(id);
+  }, [extra, goal]);
+  const teams = useMemo(() => (status ? withExtraHeat(status, extra, now, previous.current) : []), [status, extra, now]);
+
   const fresh = !offline && !!status?.station?.fresh && status.wbgt5 !== null;
   const noStations = !!info && info.stations.length === 0;
   const age = status?.station ? Math.max(0, now - status.station.last_time) : null;
-  const wbgt = fresh ? status!.wbgt5! + status!.demo_offset_c : null;
+  const offset = (status?.demo_offset_c ?? 0) + extra;
+  const wbgt = fresh ? status!.wbgt5! + offset : null;
   const wbgtShown = useTween(wbgt, 600);
   // the dust of the station that gives the heat first, then any other station's
   const dust = [...(status?.dust ?? [])].sort((a, b) => Number(b.station_id === status?.station?.id) - Number(a.station_id === status?.station?.id));
@@ -58,7 +85,7 @@ export default function Board() {
         <LangSwitch />
       </header>
       {status?.demo ? <Banner tone="demo">{t("code.W-01")}</Banner> : null}
-      {status && status.demo_offset_c !== 0 ? <Banner tone="warn">{t("board.offset", { c: num(status.demo_offset_c) })}</Banner> : null}
+      {status && offset !== 0 ? <Banner tone="warn">{t("board.offset", { c: num(offset) })}</Banner> : null}
 
       {!fresh ? (
         <main className="board-nodata" aria-live="polite">
@@ -76,8 +103,8 @@ export default function Board() {
             <DustNow rows={dust} offline={offline} now={now} />
           </section>
           <section className="board-teams" aria-live="polite">
-            {status!.teams.length === 0 ? <p className="muted">{t("board.noteams")}</p> : null}
-            {status!.teams.map((team) => <TeamRow key={team.team_id} team={team} />)}
+            {teams.length === 0 ? <p className="muted">{t("board.noteams")}</p> : null}
+            {teams.map((team) => <TeamRow key={team.team_id} team={team} />)}
           </section>
         </main>
       )}
