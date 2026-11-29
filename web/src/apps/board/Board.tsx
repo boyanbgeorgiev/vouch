@@ -6,7 +6,7 @@ import type { HeatState } from "../../core/wbgt";
 import { useI18n } from "../../i18n";
 import { onTour, TOUR } from "../../tour/mode";
 import { Banner, heatTone, LangSwitch, Live, Mark, PhaseBar, RoleTabs, Status, useTween } from "../../ui/ui";
-import { MAX_C, nextDelay, nextStep, STEP_C, withExtraHeat } from "./heat";
+import { DOWN_C, MAX_C, nextDelay, nextStep, STEP_C, withExtraHeat } from "./heat";
 
 const WORKLOAD_ICON: Record<string, string> = { rest: "○", light: "◔", moderate: "◑", heavy: "◕", very_heavy: "●" };
 
@@ -55,7 +55,7 @@ export default function Board() {
       if (el && (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable)) return;
       // by position, so that a Bulgarian layout works too
       if (e.code === "KeyZ") setGoal((g) => Math.min(MAX_C, g + STEP_C));
-      else if (e.code === "KeyX") setGoal(0);
+      else if (e.code === "KeyX") setGoal((g) => Math.max(0, g - DOWN_C));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

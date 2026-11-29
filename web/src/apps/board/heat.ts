@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The presenter's heat on the live board: Z adds 6 °C to the shown WBGT in uneven steps, X takes it back the same
-// way to what the station measures. It lives only in this screen and has no banner, so the presenter says it aloud:
+// The presenter's heat on the live board: Z adds 6 °C to the shown WBGT in uneven steps, X takes 3 °C off the same
+// way, never below what the station measures. It lives only in this screen and has no banner, so the presenter says it aloud:
 // the packets, the history and the wallets keep the measured values. The teams are worked out again with the same
 // A-04 as the server.
 import type { SiteStatusDto, TeamStatusDto } from "../../api";
 import { teamStatus, type Clothing, type HeatState, type Workload } from "../../core/wbgt";
 
 export const STEP_C = 6;
+/** what X takes off, down to no extra at all */
+export const DOWN_C = 3;
 export const MAX_C = 18;
 
 /** the wait before the next step: 2 to 3 s, like a station that reports when it has something new */
